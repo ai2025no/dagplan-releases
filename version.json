@@ -1,13 +1,19 @@
 {
-  "build": 9,
+  "build": 10,
   "date": "2026-12-12",
-  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk",
+  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk?v=10",
+  "runtime": "r3cedd9e7e958",
+  "ota": false,
   "notes": [
-    "Mørk modus: velg Lys, Mørk eller Auto under Innstillinger → Utseende",
-    "Lyd under fokus: regn, hav eller hvit støy med volum – spilles mens økten går",
-    "Widgeten viser fokus med Start/Pause og Neste, og «Start fokus» på neste oppgave",
-    "Uke: hold på en oppgave og dra den til en annen dag eller innboksen",
-    "Uke: fargede lastlinjer per prosjekt",
-    "Dag: tidslinjen stopper ved siste rad, passerte ledige hull skjules og tipset er kortere"
+    "Appen lærer hvor lang tid oppgavene dine faktisk tar og foreslår riktig varighet",
+    "Morgengjennomgang med sveipekort: gjør i dag, flytt eller dropp – også det som henger igjen",
+    "Ukesgjennomgang søndag kveld: uka i tall, vaner, fokus, og resten flyttes videre",
+    "Uke har fått tidslinjevisning med hele uka i ett bilde",
+    "Prosjekter: prognose mot frist og timer per uke, og «Prosjekter over tid» i Innsikt",
+    "Snakk inn oppgaver: trykk mikrofonen i skrivefeltet",
+    "Hold på app-ikonet for snarveiene Ny oppgave, Start fokus og I morgen",
+    "Widget: «+» for ny oppgave, og en ny liten fokus-widget",
+    "Oppdatering med ett trykk: appen laster ned og åpner installasjonen selv",
+    "Forslag fra innboksen når dagen har ledig tid"
   ]
 }
