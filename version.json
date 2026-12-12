@@ -1,11 +1,13 @@
 {
-  "build": 8,
+  "build": 9,
   "date": "2026-12-12",
   "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk",
   "notes": [
-    "Maler: lagre en dag som mal og legg den inn på en annen dag med ett trykk",
-    "Legg dagens plan inn i en egen «Dagplan»-kalender på telefonen",
-    "Visning-menyen har fått tydelige tekster på alle brytere",
-    "Appen ser etter oppdateringer i det offentlige repoet dagplan-releases"
+    "Mørk modus: velg Lys, Mørk eller Auto under Innstillinger → Utseende",
+    "Lyd under fokus: regn, hav eller hvit støy med volum – spilles mens økten går",
+    "Widgeten viser fokus med Start/Pause og Neste, og «Start fokus» på neste oppgave",
+    "Uke: hold på en oppgave og dra den til en annen dag eller innboksen",
+    "Uke: fargede lastlinjer per prosjekt",
+    "Dag: tidslinjen stopper ved siste rad, passerte ledige hull skjules og tipset er kortere"
   ]
 }
