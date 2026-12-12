@@ -1,0 +1,11 @@
+{
+  "build": 8,
+  "date": "2026-12-12",
+  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk",
+  "notes": [
+    "Maler: lagre en dag som mal og legg den inn på en annen dag med ett trykk",
+    "Legg dagens plan inn i en egen «Dagplan»-kalender på telefonen",
+    "Visning-menyen har fått tydelige tekster på alle brytere",
+    "Appen ser etter oppdateringer i det offentlige repoet dagplan-releases"
+  ]
+}
