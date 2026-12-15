@@ -1,16 +1,14 @@
 {
-  "build": 22,
+  "build": 23,
   "date": "2026-12-15",
-  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk?v=22",
+  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk?v=23",
   "runtime": "racf2b8b6777b",
   "ota": false,
   "notes": [
-    "Brukt tid: dra eller juster tiden før du fullfører en oppgave",
-    "Tidslogg, frister, tidsblokker, fakturerbar tid og månedsrapport",
-    "Logg inn med kode på e-post og ha samme plan på telefon og PC",
-    "Delte lister med partneren, og Oss: oppgaver dere deler vises i dagen til begge",
-    "Booking-side der andre booker ledige tider – varsel når noen booker deg",
+    "Appen hang på oppstartsbildet hvis du hadde to eller flere vaner – rettet",
+    "Krasjer noe, vises feilen med «Prøv igjen» og «Del feilen» i stedet for evig oppstartsbilde",
+    "Synk, delte lister, Oss, booking-side, e-post til oppgaver og ukesoppsummering (krever innlogging)",
     "Del tekst og lenker til Dagplan fra andre apper",
-    "E-post til oppgaver og ukesoppsummering søndag via Gmail-skript"
+    "Brukt tid, tidslogg, frister, tidsblokker, fakturerbar tid og månedsrapport"
   ]
 }
