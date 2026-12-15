@@ -1,0 +1,390 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { IMG } from '../assets';
+import Svg, { Circle } from 'react-native-svg';
+import { C, F, solidShadow } from '../theme';
+import Icon from './Icon';
+import { haptic } from '../native/haptics';
+
+export function Txt({ style, w = 'm', children, ...rest }) {
+  return <Text {...rest} style={[{ fontFamily: F[w], color: C.text, fontSize: 15 }, style]}>{children}</Text>;
+}
+
+export function Label({ children, style }) {
+  return <Txt w="b" style={[{ fontSize: 11, letterSpacing: 1.6, color: C.muted, textTransform: 'uppercase' }, style]}>{children}</Txt>;
+}
+
+export function Press({ style, children, scale = 0.96, ...rest }) {
+  return (
+    <Pressable {...rest} style={({ pressed }) => [typeof style === 'function' ? style({ pressed }) : style, pressed && { transform: [{ scale }], opacity: 0.88 }]}>
+      {children}
+    </Pressable>
+  );
+}
+
+export function Glass({ style, strong, children, ...rest }) {
+  return <View {...rest} style={[st.glass, strong && { backgroundColor: C.cardStrong }, style]}>{children}</View>;
+}
+
+export function Chip({ label, icon, onPress, active, style, small, danger, accessibilityLabel }) {
+  const fg = active ? '#FFFFFF' : danger ? C.imp : C.text;
+  return (
+    <Press onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel || label}
+      style={[st.chip, small && { height: 30, paddingHorizontal: 11 }, active && st.ink, style]}>
+      {icon ? <Icon name={icon} size={small ? 13 : 15} color={fg} stroke={2} /> : null}
+      {label ? <Txt w="b" style={{ fontSize: small ? 12 : 13, color: fg }}>{label}</Txt> : null}
+    </Press>
+  );
+}
+
+export function Btn({ label, icon, onPress, kind = 'ink', style, disabled }) {
+  const ink = kind === 'ink';
+  const fg = ink ? '#FFFFFF' : kind === 'danger' ? '#FFFFFF' : C.text;
+  return (
+    <Press onPress={disabled ? undefined : onPress} accessibilityRole="button" accessibilityLabel={label}
+      style={[st.btn, ink && st.ink, kind === 'ghost' && { backgroundColor: C.ghost }, kind === 'soft' && st.chipBg, kind === 'danger' && { backgroundColor: C.imp }, disabled && { opacity: 0.4 }, style]}>
+      {icon ? <Icon name={icon} size={15} color={fg} stroke={2.1} /> : null}
+      <Txt w="b" style={{ fontSize: 13, color: fg }}>{label}</Txt>
+    </Press>
+  );
+}
+
+export function IconBtn({ name, onPress, label, size = 44, ink, color }) {
+  return (
+    <Press onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
+      style={[{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }, ink ? st.ink : st.chipBg]}>
+      <Icon name={name} size={size * 0.42} color={color || (ink ? '#FFFFFF' : C.text)} stroke={2} />
+    </Press>
+  );
+}
+
+export function Switch({ value, onChange, label }) {
+  const x = useRef(new Animated.Value(value ? 1 : 0)).current;
+  useEffect(() => { Animated.spring(x, { toValue: value ? 1 : 0, useNativeDriver: true, damping: 16, stiffness: 220 }).start(); }, [value]);
+  return (
+    <Pressable onPress={() => onChange(!value)} accessibilityRole="switch" accessibilityState={{ checked: !!value }} accessibilityLabel={label}
+      style={{ width: 50, height: 30, borderRadius: 15, backgroundColor: value ? C.accent : C.switchOff, justifyContent: 'center' }}>
+      <Animated.View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: C.solid, marginLeft: 3, transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, 20] }) }], ...solidShadow, shadowOpacity: 0.2, elevation: 2 }} />
+    </Pressable>
+  );
+}
+
+export function Stepper({ value, onMinus, onPlus, sub, big, labels, compact }) {
+  const b = compact ? 34 : 42;
+  return (
+    <View style={[st.field, { flexDirection: 'row', alignItems: 'center', padding: compact ? 5 : 7, gap: compact ? 4 : 8 }]}>
+      <Press onPress={onMinus} accessibilityLabel={labels ? labels[0] : 'Mindre'} style={[st.stepBtn, { width: b, height: b, borderRadius: b / 3 }]}><Txt w="b" style={{ fontSize: 19 }}>−</Txt></Press>
+      <View style={{ flex: 1, alignItems: 'center', minWidth: 0 }}>
+        <Txt w="x" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ fontSize: big ? 23 : compact ? 16 : 18, fontVariant: ['tabular-nums'] }}>{value}</Txt>
+        {sub ? <Txt numberOfLines={1} style={{ fontSize: 11, color: C.muted }}>{sub}</Txt> : null}
+      </View>
+      <Press onPress={onPlus} accessibilityLabel={labels ? labels[1] : 'Mer'} style={[st.stepBtn, { width: b, height: b, borderRadius: b / 3 }]}><Txt w="b" style={{ fontSize: 19 }}>+</Txt></Press>
+    </View>
+  );
+}
+
+/** Segmentert valg – én pille som glir mellom valgene. */
+export function Segmented({ options, value, onChange, small }) {
+  const [w, setW] = useState(0);
+  const idx = Math.max(0, options.findIndex(o => o[0] === value));
+  const a = useRef(new Animated.Value(idx)).current;
+  useEffect(() => { Animated.spring(a, { toValue: idx, useNativeDriver: true, damping: 18, stiffness: 220 }).start(); }, [idx]);
+  const tw = w / options.length;
+  const h = small ? 34 : 40;
+  return (
+    <View onLayout={e => setW(e.nativeEvent.layout.width - 8)} style={{ flexDirection: 'row', padding: 4, borderRadius: h / 2 + 4, backgroundColor: C.ghost }}>
+      {w > 0 ? <Animated.View style={{ position: 'absolute', top: 4, left: 4, height: h, width: tw, borderRadius: h / 2, backgroundColor: C.solid, ...solidShadow, shadowOpacity: 0.12, elevation: 2, transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [0, tw] }) }] }} /> : null}
+      {options.map(([k, l, ic]) => {
+        const on = k === value;
+        return (
+          <Pressable key={k} onPress={() => onChange(k)} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={l}
+            style={{ flex: 1, height: h, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 5 }}>
+            {ic ? <Icon name={ic} size={14} color={on ? C.text : C.muted} stroke={2.1} /> : null}
+            <Txt w="b" numberOfLines={1} style={{ fontSize: small ? 12 : 12.5, color: on ? C.text : C.muted }}>{l}</Txt>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Fargeprikker å velge mellom. */
+export function Swatches({ colors, value, onChange, size = 34 }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+      {colors.map(([k, c, label]) => {
+        const on = k === value;
+        return (
+          <Press key={k} onPress={() => onChange(k)} accessibilityLabel={label || k} accessibilityState={{ selected: on }}
+            style={{ width: size + 8, height: size + 8, borderRadius: (size + 8) / 2, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: on ? c : 'transparent' }}>
+            <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c, alignItems: 'center', justifyContent: 'center' }}>
+              {on ? <Icon name="check" size={size * 0.45} color="#FFFFFF" stroke={3} /> : null}
+            </View>
+          </Press>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Ikon i en farget, myk firkant – gir fargeklatter i lister. */
+export function Tile({ icon, color, size = 34 }) {
+  return (
+    <View style={{ width: size, height: size, borderRadius: size * 0.32, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name={icon} size={size * 0.5} color="#FFFFFF" stroke={2.2} />
+    </View>
+  );
+}
+
+/**
+ * Tidsrom-glidebryter med to håndtak (f.eks. arbeidsdag 08–16).
+ * Verdien oppdateres lokalt mens du drar og lagres når du slipper.
+ */
+export function RangeSlider({ min, max, step = 15, low, high, minGap = 60, onChange, color, marks = [], fmt = String }) {
+  const [w, setW] = useState(0);
+  const [v, setV] = useState([low, high]);
+  const ref = useRef({ v: [low, high], w: 0, x0: 0, which: 0, drag: false, cb: onChange });
+  ref.current.cb = onChange; ref.current.w = w;
+  useEffect(() => { if (!ref.current.drag) { ref.current.v = [low, high]; setV([low, high]); } }, [low, high]);
+  const toX = m => ((m - min) / (max - min)) * w;
+  const pan = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponderCapture: (e, gs) => Math.abs(gs.dx) > 4,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: e => {
+      const r = ref.current; r.drag = true;
+      r.x0 = e.nativeEvent.pageX - e.nativeEvent.locationX;
+      const px = e.nativeEvent.locationX;
+      const m = min + (px / Math.max(1, r.w)) * (max - min);
+      r.which = Math.abs(m - r.v[0]) <= Math.abs(m - r.v[1]) ? 0 : 1;
+      haptic('select');
+    },
+    onPanResponderMove: e => {
+      const r = ref.current;
+      const px = e.nativeEvent.pageX - r.x0;
+      let m = Math.round((min + (px / Math.max(1, r.w)) * (max - min)) / step) * step;
+      const n = r.v.slice();
+      if (r.which === 0) n[0] = Math.max(min, Math.min(m, n[1] - minGap));
+      else n[1] = Math.min(max, Math.max(m, n[0] + minGap));
+      if (n[0] !== r.v[0] || n[1] !== r.v[1]) { r.v = n; setV(n); haptic('select'); }
+    },
+    onPanResponderRelease: () => { const r = ref.current; r.drag = false; r.cb(r.v[0], r.v[1]); },
+    onPanResponderTerminate: () => { const r = ref.current; r.drag = false; r.cb(r.v[0], r.v[1]); }
+  }), [min, max, step, minGap]);
+  const col = color || C.accent;
+  const hours = []; for (let m = Math.ceil(min / 120) * 120; m <= max; m += 120) hours.push(m);
+  return (
+    <View>
+      <View {...pan.panHandlers} onLayout={e => setW(e.nativeEvent.layout.width)}
+        style={{ height: 44, justifyContent: 'center' }} accessibilityRole="adjustable" accessibilityLabel={'Fra ' + fmt(v[0]) + ' til ' + fmt(v[1])}>
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { justifyContent: 'center' }]}>
+          <View style={{ height: 8, borderRadius: 4, backgroundColor: C.faint }} />
+          {w > 0 ? (
+            <>
+              <View style={{ position: 'absolute', left: toX(v[0]), width: Math.max(0, toX(v[1]) - toX(v[0])), height: 8, borderRadius: 4, backgroundColor: col }} />
+              {marks.map((mk, i) => <View key={i} style={{ position: 'absolute', left: toX(mk[0]), width: Math.max(3, toX(mk[1]) - toX(mk[0])), height: 8, borderRadius: 2, backgroundColor: C.cardStrong }} />)}
+              {[0, 1].map(i => (
+                <View key={i} style={{ position: 'absolute', left: toX(v[i]) - 14, width: 28, height: 28, borderRadius: 14, backgroundColor: C.solid, borderWidth: 3, borderColor: col, ...solidShadow, shadowOpacity: 0.18, elevation: 3 }} />
+              ))}
+            </>
+          ) : null}
+        </View>
+      </View>
+      <View style={{ height: 14 }}>
+        {w > 0 ? hours.map(m => <Txt key={m} style={{ position: 'absolute', left: toX(m) - 8, width: 16, textAlign: 'center', fontSize: 10.5, color: C.muted, fontVariant: ['tabular-nums'] }}>{fmt(m).slice(0, 2)}</Txt>) : null}
+      </View>
+    </View>
+  );
+}
+
+export function Ring({ size = 56, stroke = 6, pct = 0, color = C.accent, track = C.faint, children }) {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  return (
+    <View style={{ width: size, height: size }}>
+      <Svg width={size} height={size} style={{ transform: [{ rotate: '-90deg' }] }}>
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={stroke} fill="none" />
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round"
+          strokeDasharray={c + ' ' + c} strokeDashoffset={c * (1 - Math.max(0, Math.min(1, pct)))} />
+      </Svg>
+      <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>{children}</View>
+    </View>
+  );
+}
+
+export function Bar({ pct, pct2, color = C.ink, height = 6, track = C.faint }) {
+  return (
+    <View style={{ height, borderRadius: height / 2, backgroundColor: track, overflow: 'hidden' }}>
+      {pct2 != null ? <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: Math.min(100, pct2) + '%', backgroundColor: color, opacity: 0.3, borderRadius: height / 2 }} /> : null}
+      <View style={{ width: Math.min(100, Math.max(0, pct)) + '%', height, backgroundColor: color, borderRadius: height / 2 }} />
+    </View>
+  );
+}
+
+/** Bakgrunn etter tid på døgnet (morgen, dag, kveld) og egen bakgrunn i fokus – myk overgang mellom dem. */
+export function Background({ name = 'default' }) {
+  const [layers, setLayers] = useState([{ name, a: new Animated.Value(1) }]);
+  useEffect(() => {
+    if (layers[layers.length - 1].name === name) return;
+    const a = new Animated.Value(0);
+    setLayers(l => l.slice(-1).concat([{ name, a }]));
+    Animated.timing(a, { toValue: 1, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(() => setLayers(l => l.slice(-1)));
+  }, [name]);
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg }]} />
+      {layers.map((l, i) => (
+        <Animated.Image key={l.name + i} source={IMG.bg[l.name] || IMG.bg.default} resizeMode="cover" style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', opacity: l.a }]} />
+      ))}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]} />
+    </View>
+  );
+}
+
+/**
+ * Bunnark. Dra ned hvor som helst når innholdet er på toppen for å lukke.
+ * Mens innholdet står øverst styres scrollingen av gesten (så vi kan skille «lukk» fra «scroll»);
+ * så snart du har scrollet ned, tar den vanlige, native scrollingen over.
+ */
+export function Sheet({ visible, onClose, children, title, onSwipeH, header }) {
+  const y = useRef(new Animated.Value(800)).current;
+  const x = useRef(new Animated.Value(0)).current;
+  const [show, setShow] = useState(visible);
+  const [scrollOn, setScrollOn] = useState(false);
+  const scrollRef = useRef(null);
+  const g = useRef({ sy: 0, max: 0, viewH: 0, contentH: 0, start: 0, mode: null, on: false }).current;
+  const cb = useRef({}); cb.current = { onClose, onSwipeH };
+  const setOn = v => { if (g.on !== v) { g.on = v; setScrollOn(v); } };
+  const scrollTo = (v, animated) => { if (scrollRef.current) scrollRef.current.scrollTo({ y: v, animated: !!animated }); };
+
+  useEffect(() => {
+    if (visible) {
+      setShow(true);
+      y.setValue(800); x.setValue(0);
+      g.sy = 0; setOn(false);
+      Animated.spring(y, { toValue: 0, useNativeDriver: true, damping: 24, stiffness: 230, mass: 0.9 }).start();
+    } else if (show) {
+      Animated.timing(y, { toValue: 900, duration: 220, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(() => setShow(false));
+    }
+  }, [visible]);
+
+  const settle = () => {
+    Animated.spring(y, { toValue: 0, useNativeDriver: true, damping: 22, stiffness: 260 }).start();
+    Animated.spring(x, { toValue: 0, useNativeDriver: true, damping: 20, stiffness: 240 }).start();
+  };
+  const swipeH = gs => {
+    if (cb.current.onSwipeH && Math.abs(gs.dx) > 70) {
+      const dir = gs.dx < 0 ? 1 : -1;
+      Animated.timing(x, { toValue: -dir * 380, duration: 140, useNativeDriver: true }).start(() => {
+        cb.current.onSwipeH(dir); x.setValue(dir * 380); g.sy = 0; scrollTo(0); setOn(false);
+        Animated.spring(x, { toValue: 0, useNativeDriver: true, damping: 20, stiffness: 220 }).start();
+      });
+    } else settle();
+  };
+
+  const pan = useMemo(() => PanResponder.create({
+    // Loddrett: ta over i fangstfasen mens innholdet står på toppen
+    onMoveShouldSetPanResponderCapture: (e, gs) => !g.on && Math.abs(gs.dy) > 6 && Math.abs(gs.dy) > Math.abs(gs.dx) * 1.25,
+    // Vannrett: bare der ingen vannrett liste tar gesten selv (forrige/neste)
+    onMoveShouldSetPanResponder: (e, gs) => !!cb.current.onSwipeH && Math.abs(gs.dx) > 14 && Math.abs(gs.dx) > Math.abs(gs.dy) * 1.8,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: (e, gs) => { g.mode = Math.abs(gs.dx) > Math.abs(gs.dy) ? 'h' : 'v'; g.start = g.sy; },
+    onPanResponderMove: (e, gs) => {
+      if (g.mode === 'h') { x.setValue(gs.dx * 0.6); return; }
+      const want = g.start - gs.dy;
+      if (want < 0) { y.setValue(-want); if (g.sy !== 0) { g.sy = 0; scrollTo(0); } }
+      else {
+        y.setValue(0);
+        const v = want > g.max ? g.max + (want - g.max) * 0.25 : want;
+        g.sy = Math.min(v, g.max); scrollTo(g.sy);
+      }
+    },
+    onPanResponderRelease: (e, gs) => {
+      if (g.mode === 'h') { swipeH(gs); return; }
+      const want = g.start - gs.dy;
+      if (want < 0) {
+        if (-want > 110 || (-want > 24 && gs.vy > 0.9)) cb.current.onClose(); else settle();
+        return;
+      }
+      settle();
+      const target = Math.max(0, Math.min(g.max, want - gs.vy * 420));
+      g.sy = target; scrollTo(target, true);
+      if (target > 2) setOn(true);
+    },
+    onPanResponderTerminate: () => settle()
+  }), []);
+
+  // Toppen (håndtak + tittel) kan alltid dras ned, også når innholdet er scrollet
+  const headPan = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: (e, gs) => Math.abs(gs.dy) > 4,
+    onPanResponderMove: (e, gs) => { if (Math.abs(gs.dx) > Math.abs(gs.dy) && cb.current.onSwipeH) x.setValue(gs.dx * 0.6); else y.setValue(Math.max(0, gs.dy)); },
+    onPanResponderRelease: (e, gs) => {
+      if (Math.abs(gs.dx) > Math.abs(gs.dy)) { swipeH(gs); return; }
+      if (gs.dy > 110 || (gs.dy > 24 && gs.vy > 0.9)) cb.current.onClose(); else settle();
+    },
+    onPanResponderTerminate: () => settle()
+  }), []);
+
+  const onScroll = e => { g.sy = e.nativeEvent.contentOffset.y; };
+  const atRest = e => { const v = e.nativeEvent.contentOffset.y; g.sy = v; if (v <= 1) setOn(false); };
+  const measure = () => { g.max = Math.max(0, g.contentH - g.viewH); };
+
+  if (!show) return null;
+  return (
+    <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: C.scrim, opacity: y.interpolate({ inputRange: [0, 700], outputRange: [1, 0], extrapolate: 'clamp' }) }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Lukk" />
+      </Animated.View>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'flex-end' }} pointerEvents="box-none">
+        <Animated.View {...pan.panHandlers} style={[st.sheet, { transform: [{ translateY: y }, { translateX: x }] }]}>
+          <View {...headPan.panHandlers} style={{ paddingBottom: 4 }}>
+            <View style={st.grabber} />
+            {header || null}
+            {title ? <Txt w="x" style={{ fontSize: 22, letterSpacing: -0.4, marginBottom: 4 }}>{title}</Txt> : null}
+          </View>
+          <ScrollView ref={scrollRef} scrollEnabled={scrollOn} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+            overScrollMode="never" bounces={false} scrollEventThrottle={16} onScroll={onScroll}
+            onScrollEndDrag={atRest} onMomentumScrollEnd={atRest}
+            onLayout={e => { g.viewH = e.nativeEvent.layout.height; measure(); }}
+            onContentSizeChange={(w, h) => { g.contentH = h; measure(); }}
+            contentContainerStyle={{ paddingBottom: 34, paddingTop: 8, gap: 14 }}>
+            {children}
+          </ScrollView>
+        </Animated.View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+export function Row({ icon, label, hint, onPress, color, last }) {
+  return (
+    <Press onPress={onPress} scale={0.98} accessibilityRole="button" accessibilityLabel={label}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 14, height: 50, paddingHorizontal: 4, borderBottomWidth: last ? 0 : 1, borderBottomColor: C.line }}>
+      <Icon name={icon} size={20} color={color || C.text} />
+      <Txt w="s" style={{ flex: 1, color: color || C.text }}>{label}</Txt>
+      {hint ? <Txt style={{ fontSize: 12, color: C.muted }}>{hint}</Txt> : null}
+    </Press>
+  );
+}
+
+export function FadeIn({ delay = 0, children, style, from = 14 }) {
+  const a = useRef(new Animated.Value(0)).current;
+  useEffect(() => { Animated.timing(a, { toValue: 1, duration: 420, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }, []);
+  return <Animated.View style={[style, { opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }] }]}>{children}</Animated.View>;
+}
+
+/** Felles stiler. Bygges på nytt når tema (lys/mørk) endres – objektet beholdes, så alle importer ser nye verdier. */
+export const st = {};
+export function syncStyles() { Object.assign(st, StyleSheet.create({
+  glass: { backgroundColor: C.card, borderColor: C.cardBorder, borderWidth: 1, borderRadius: 22 },
+  chip: { height: 38, paddingHorizontal: 14, borderRadius: 19, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: C.chip, borderWidth: 1, borderColor: C.cardBorder },
+  chipBg: { backgroundColor: C.chip, borderWidth: 1, borderColor: C.cardBorder },
+  ink: { backgroundColor: C.ink, borderColor: C.ink, ...solidShadow },
+  btn: { height: 38, paddingHorizontal: 15, borderRadius: 19, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
+  field: { backgroundColor: C.field, borderRadius: 18, borderWidth: 1, borderColor: C.ghost },
+  stepBtn: { width: 42, height: 42, borderRadius: 14, backgroundColor: C.ghost, alignItems: 'center', justifyContent: 'center' },
+  sheet: { backgroundColor: C.sheet, borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingHorizontal: 20, paddingTop: 10, maxHeight: '92%' },
+  grabber: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: C.switchOff, marginBottom: 12, marginTop: 2 }
+})); }
+syncStyles();
+

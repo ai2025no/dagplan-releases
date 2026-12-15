@@ -1,0 +1,20 @@
+:root{--bg:#E6E8F1;--ink:#1C2033;--text:#222838;--muted:#6B7287;--line:rgba(28,32,51,.08);--glass:rgba(255,255,255,.62);--accent:#5E69EC;--soft:rgba(94,105,236,.12);--imp:#E8705A;--ok:#2E9D6A}
+@media (prefers-color-scheme:dark){:root{--bg:#10131C;--ink:#EEF0F8;--text:#E4E7F2;--muted:#959CB3;--line:rgba(255,255,255,.08);--glass:rgba(30,34,48,.72);--soft:rgba(120,130,255,.16)}}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%}
+body{font-family:Manrope,system-ui,sans-serif;color:var(--text);background:var(--bg);
+ background-image:radial-gradient(1200px 600px at 10% -10%,rgba(124,138,255,.28),transparent 60%),radial-gradient(900px 500px at 100% 10%,rgba(232,112,90,.14),transparent 60%),radial-gradient(900px 700px at 50% 120%,rgba(79,174,133,.16),transparent 60%);background-attachment:fixed}
+button,input,textarea{font:inherit;color:inherit}
+.glass{background:var(--glass);backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4);border:1px solid rgba(255,255,255,.55);border-radius:24px;box-shadow:0 10px 40px rgba(28,32,51,.08)}
+@media (prefers-color-scheme:dark){.glass{border-color:rgba(255,255,255,.06)}}
+.muted{color:var(--muted)}.err{color:var(--imp);font-weight:600}
+.label{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:34px;font-weight:800;letter-spacing:-1.2px;margin:4px 0 10px}
+.logo{font-weight:800;font-size:20px;letter-spacing:-.6px}
+.btn{white-space:nowrap;height:44px;padding:0 20px;border:0;border-radius:22px;background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;transition:transform .12s}
+.btn:active{transform:scale(.97)}.btn:disabled{opacity:.5}.btn.soft{background:var(--soft);color:var(--accent)}
+.link{background:none;border:0;color:var(--accent);font-weight:600;cursor:pointer;padding:6px}
+input,textarea{width:100%;border:1px solid var(--line);background:rgba(255,255,255,.55);border-radius:14px;padding:12px 14px;outline:none;transition:border-color .15s}
+@media (prefers-color-scheme:dark){input,textarea{background:rgba(255,255,255,.05)}}
+input:focus,textarea:focus{border-color:var(--accent)}
+#toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);opacity:0;background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:20px;font-weight:600;transition:.25s;pointer-events:none}
+#toast.on{opacity:1;transform:translate(-50%,0)}

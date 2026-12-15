@@ -1,0 +1,27 @@
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { todayKey } from './logic/dates';
+
+const Ctx = createContext(null);
+export const TABS = ['day', 'week', 'focus', 'habits', 'stats'];
+
+export function NavProvider({ children }) {
+  const [tab, setTabRaw] = useState('day');
+  const [dir, setDir] = useState(1);
+  const [date, setDate] = useState(todayKey());
+  const [sheet, setSheet] = useState(null); // {kind:'task'|'settings'|'habit'|'project'|'review'|'evening', id}
+  const [focusId, setFocusId] = useState(null);
+  const [compose, setCompose] = useState(0); // økes når en snarvei ber om «Ny oppgave»
+  const [tick, setTick] = useState(0);
+  useEffect(() => { const iv = setInterval(() => setTick(t => t + 1), 60000); return () => clearInterval(iv); }, []);
+  const value = useMemo(() => ({
+    tab, dir, date, setDate, sheet, focusId, setFocusId, tick, compose,
+    newTask: () => { setSheet(null); setDir(-1); setTabRaw('day'); setDate(todayKey()); setCompose(c => c + 1); },
+    setTab: t => { setDir(TABS.indexOf(t) >= TABS.indexOf(tab) ? 1 : -1); setTabRaw(t); },
+    open: (kind, id) => setSheet({ kind, id }),
+    close: () => setSheet(null),
+    focusOn: id => { setFocusId(id); setDir(1); setTabRaw('focus'); setSheet(null); }
+  }), [tab, dir, date, sheet, focusId, tick, compose]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useNav() { return useContext(Ctx); }

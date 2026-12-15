@@ -1,0 +1,36 @@
+{
+  "name": "dagplan",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "prebuild": "expo prebuild --platform android"
+  },
+  "dependencies": {
+    "@expo-google-fonts/manrope": "*",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "expo": "latest",
+    "expo-audio": "*",
+    "expo-calendar": "*",
+    "expo-document-picker": "*",
+    "expo-file-system": "*",
+    "expo-font": "*",
+    "expo-haptics": "*",
+    "expo-image-picker": "*",
+    "expo-intent-launcher": "*",
+    "expo-keep-awake": "*",
+    "expo-notifications": "*",
+    "expo-sharing": "*",
+    "expo-speech-recognition": "*",
+    "expo-splash-screen": "*",
+    "expo-status-bar": "*",
+    "expo-updates": "*",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-android-widget": "*",
+    "react-native-safe-area-context": "*",
+    "react-native-svg": "15.16.0"
+  }
+}

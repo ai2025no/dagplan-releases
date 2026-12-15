@@ -1,0 +1,115 @@
+name: Bygg APK
+
+on:
+  push:
+    branches: [kilde]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      # Valgfritt: gjør at appen oppdaterer seg selv (Expo Updates). Lag token på expo.dev → Account settings → Access tokens.
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      # Valgfritt: en token med skrivetilgang til ai2025no/dagplan-releases gjør publiseringen helt automatisk
+      RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # Build-nummer: fortsetter over det private repoets builds (10), så APK-en installeres over den gamle
+      - name: Build-nummer
+        run: echo "N=$((GITHUB_RUN_NUMBER + 20))" >> $GITHUB_ENV
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Med package-lock.json i repoet installeres nøyaktig de samme versjonene hver gang (viktig for automatiske
+      # oppdateringer). Uten lås – eller når package.json har fått en ny pakke – løses versjonene på nytt.
+      - name: Installer pakker
+        run: |
+          if [ -f package-lock.json ] && npm ci --legacy-peer-deps --no-audit --no-fund; then
+            echo "Installerte fra package-lock.json"
+          else
+            npm install --legacy-peer-deps --no-audit --no-fund
+            npx expo install --fix -- --legacy-peer-deps
+          fi
+
+      - name: Vis versjoner
+        run: npx expo --version && node -e "const p=require('./node_modules/expo/package.json');console.log('expo',p.version)" && node -e "console.log('react-native', require('./node_modules/react-native/package.json').version)"
+
+      - name: Koble til Expo-prosjekt (bare hvis EXPO_TOKEN finnes)
+        if: env.EXPO_TOKEN != ''
+        continue-on-error: true
+        run: |
+          npx --yes eas-cli@latest init --non-interactive --force
+          node -e "const a=require('./app.json').expo; console.log('Expo-prosjekt:', (a.extra&&a.extra.eas&&a.extra.eas.projectId)||'MANGLER', 'eier:', a.owner||'-')"
+
+      - name: Stemple versjon (build-nummer, endringsliste og runtime)
+        env:
+          BUILD: ${{ env.N }}
+          SHA: ${{ github.sha }}
+          MSG: ${{ github.event.head_commit.message }}
+        run: node scripts/ci-stamp.js
+
+      - name: Lag Android-prosjekt (prebuild)
+        run: npx expo prebuild --platform android --no-install
+        env:
+          CI: 1
+
+      - name: Bygg APK
+        working-directory: android
+        run: |
+          printf "\norg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g\n" >> gradle.properties
+          tail -5 gradle.properties
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+
+      - name: Gi APK-en et navn
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk Dagplan-${{ env.N }}.apk
+          cp android/app/build/outputs/apk/release/app-release.apk Dagplan.apk
+          cp src/build.json build-info.json
+
+      # Sender den samme koden ut som automatisk oppdatering til alle som har en APK med samme runtime.
+      - name: Publiser automatisk oppdatering (bare hvis EXPO_TOKEN finnes)
+        if: env.EXPO_TOKEN != ''
+        continue-on-error: true
+        run: |
+          if ! node -e "process.exit(require('./src/build.json').ota ? 0 : 1)"; then echo "Ikke koblet til Expo-prosjekt – hopper over"; exit 0; fi
+          npx --yes eas-cli@latest channel:create production --non-interactive || true
+          npx --yes eas-cli@latest update --branch production --platform android --message "build ${{ env.N }}" --non-interactive
+          node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync('build-info.json','utf8'));j.otaPublished=true;fs.writeFileSync('build-info.json',JSON.stringify(j,null,2))"
+          echo "Automatisk oppdatering publisert"
+
+      - name: Publiser under Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ env.N }}
+          name: Dagplan · build ${{ env.N }}
+          make_latest: true
+          files: |
+            Dagplan-${{ env.N }}.apk
+            Dagplan.apk
+            build-info.json
+            package.json
+            package-lock.json
+          body: |
+            ${{ github.event.head_commit.message }}
+
+            ---
+            Last ned **Dagplan-${{ env.N }}.apk** på telefonen og installer over den gamle (dataene beholdes).
+            Alltid nyeste: https://github.com/${{ github.repository }}/releases/latest/download/Dagplan.apk

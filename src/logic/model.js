@@ -1,0 +1,205 @@
+import { addDays, diffDays, monIdx, todayKey, uid, weekStart } from './dates';
+import { DEFAULT_SETTINGS, dayTasks, habitDone, habitOn, planDay } from './plan';
+import { repeatMatches } from './parse';
+
+export const VERSION = 1;
+export const FOCUS0 = { taskId: null, len: 25, remain: 1500, running: false, endAt: 0, startRemain: 1500, mode: 'focus', saved: {}, streak: 0 };
+
+export function makeTask(p, extra) {
+  return Object.assign({
+    id: uid(), title: p.title || 'Ny oppgave', min: p.min || 15, date: null, at: p.at != null ? p.at : null,
+    project: p.project || '', imp: !!p.imp, done: false, doneAt: null, actual: 0, notes: '', subs: [],
+    repeat: null, tplId: null, order: Date.now(), created: Date.now()
+  }, extra || {});
+}
+
+/** Lager forekomster av gjentakende maler for de neste dagene. */
+export function ensureRepeats(state, days) {
+  days = days || 14;
+  const t0 = todayKey();
+  const tpls = state.tasks.filter(t => t.repeat);
+  if (!tpls.length) return state;
+  const add = [];
+  for (const tpl of tpls) {
+    for (let i = 0; i < days; i++) {
+      const k = addDays(t0, i);
+      if (tpl.start && k < tpl.start) continue;
+      if (!repeatMatches(tpl.repeat, k)) continue;
+      if ((tpl.skip || []).indexOf(k) >= 0) continue;
+      if (state.tasks.some(t => t.tplId === tpl.id && t.date === k) || add.some(t => t.tplId === tpl.id && t.date === k)) continue;
+      add.push(Object.assign({}, tpl, {
+        id: uid(), tplId: tpl.id, date: k, repeat: null, done: false, doneAt: null, actual: 0,
+        subs: (tpl.subs || []).map(s => Object.assign({}, s, { id: uid(), done: false })), order: tpl.order, skip: undefined, start: undefined
+      }));
+    }
+  }
+  return add.length ? Object.assign({}, state, { tasks: state.tasks.concat(add) }) : state;
+}
+
+export function seedState() {
+  const t = todayKey(), tm = addDays(t, 1);
+  const mk = (title, min, date, extra) => makeTask({ title, min }, Object.assign({ date }, extra || {}));
+  let o = 0;
+  const tasks = [
+    mk('Svar på e-post', 20, t, { order: o++ }),
+    mk('Skriv tilbud', 120, t, { project: 'Salg', imp: true, order: o++, subs: [{ id: uid(), t: 'Pris og vilkår', done: true }, { id: uid(), t: 'Referanser', done: false }, { id: uid(), t: 'Send til kunde', done: false }] }),
+    mk('Ring regnskapsfører', 10, t, { order: o++ }),
+    mk('Design forside', 90, t, { project: 'Nettside', order: o++, notes: 'Hero, tre fordeler, kundecase.' }),
+    mk('Bestill varer', 15, t, { order: o++ }),
+    mk('Gå gjennom budsjett', 45, t, { project: 'Økonomi', order: o++ }),
+    mk('Ferdigstill presentasjon', 180, tm, { project: 'Lansering', imp: true, order: o++ }),
+    mk('Lønn og fakturaer', 60, tm, { project: 'Økonomi', order: o++ }),
+    mk('Rydd lager', 90, tm, { order: o++ }),
+    mk('Les rapport', 30, tm, { order: o++ }),
+    mk('Idé: nyhetsbrev hver måned', 30, null, { order: o++ }),
+    mk('Bytt dekk på bilen', 45, null, { order: o++ })
+  ];
+  tasks.push(makeTask({ title: 'Ukeplan og innboks', min: 20 }, { repeat: { kind: 'weekly', dow: 1 }, start: t, order: o++, project: '' }));
+  const habits = [
+    { id: uid(), name: 'Drikk vann', icon: 'drop', color: 'hav', target: 8, unit: 'glass', at: null, min: 0, log: {}, repeat: null },
+    { id: uid(), name: 'Trening', icon: 'run', color: 'korall', target: 1, unit: '', at: 420, min: 45, log: {}, repeat: { kind: 'weekdays' } },
+    { id: uid(), name: 'Les 20 minutter', icon: 'book', color: 'rav', target: 1, unit: '', at: null, min: 0, log: {}, repeat: null },
+    { id: uid(), name: 'Legg deg før 23', icon: 'moon', color: 'plomme', target: 1, unit: '', at: null, min: 0, log: {}, repeat: null }
+  ];
+  habits.forEach((h, hi) => { for (let i = 1; i <= 12; i++) { if ((i + hi) % 5 !== 0) h.log[addDays(t, -i)] = h.target; } });
+  return ensureRepeats({
+    v: VERSION, tasks, habits, projects: { Salg: { deadline: addDays(t, 10), color: 'salvie' }, Lansering: { deadline: addDays(t, 5), color: 'rose' }, Nettside: { color: 'hav' }, 'Økonomi': { color: 'rav' } },
+    days: { [t]: { smart: true } }, settings: Object.assign({}, DEFAULT_SETTINGS), focusLog: [], timer: null, focus: Object.assign({}, FOCUS0), onboarded: false, seeded: true, updatedAt: Date.now()
+  });
+}
+
+export function emptyState() {
+  return { v: VERSION, tasks: [], habits: [], projects: {}, days: {}, settings: Object.assign({}, DEFAULT_SETTINGS), focusLog: [], timer: null, focus: Object.assign({}, FOCUS0), onboarded: true, seeded: false, updatedAt: Date.now() };
+}
+
+export function migrate(s) {
+  if (!s || typeof s !== 'object') return seedState();
+  const base = emptyState();
+  const out = Object.assign(base, s);
+  out.settings = Object.assign({}, DEFAULT_SETTINGS, s.settings || {});
+  if (!(s.settings || {}).focusLenV) { out.settings.focusLen = 'task'; out.settings.focusLenV = 2; }
+  out.focus = Object.assign({}, FOCUS0, s.focus || {}, { saved: Object.assign({}, (s.focus || {}).saved || {}) });
+  if (s.onboarded === undefined) out.onboarded = true;
+  out.tasks = (s.tasks || []).map(t => Object.assign({ subs: [], notes: '', actual: 0, order: 0 }, t));
+  return ensureRepeats(out);
+}
+
+export function habitStreak(h, fromKey) {
+  let k = fromKey || todayKey(), n = 0;
+  if (!habitDone(h, k)) k = addDays(k, -1);
+  for (let i = 0; i < 400; i++) {
+    if (!habitOn(h, k)) { k = addDays(k, -1); continue; }
+    if (!habitDone(h, k)) break;
+    n++; k = addDays(k, -1);
+  }
+  return n;
+}
+
+/** Statistikk til Innsikt-fanen – alt fra ekte data. */
+export function computeStats(state, range, opts) {
+  const t = todayKey();
+  const ws = weekStart(t);
+  const sizeOf = m => (m <= 15 ? 'Korte' : m >= 60 ? 'Store' : 'Middels');
+  const inRange = k => k && (range === 'mnd' ? diffDays(k, t) < 28 && k <= t : k >= ws && k <= t);
+  const tasks = state.tasks.filter(x => !x.repeat && x.date);
+  const scope = tasks.filter(x => inRange(x.date));
+  const done = scope.filter(x => x.done);
+  const focusMin = (state.focusLog || []).filter(f => inRange(f.date)).reduce((a, f) => a + f.min, 0);
+  const focusToday = (state.focusLog || []).filter(f => f.date === t);
+
+  const acc = {};
+  tasks.filter(x => x.done && x.actual > 0).forEach(x => {
+    const k = sizeOf(x.min); acc[k] = acc[k] || { sum: 0, n: 0 };
+    acc[k].sum += (x.actual - x.min) / x.min; acc[k].n++;
+  });
+  const accRows = ['Korte', 'Middels', 'Store'].map(k => ({ label: k, v: acc[k] ? Math.round(acc[k].sum / acc[k].n * 100) : null, n: acc[k] ? acc[k].n : 0 }));
+  const accAll = tasks.filter(x => x.done && x.actual > 0);
+  const accAvg = accAll.length ? Math.round(accAll.reduce((a, x) => a + (x.actual - x.min) / x.min, 0) / accAll.length * 100) : null;
+
+  let bars;
+  if (range === 'mnd') {
+    bars = [3, 2, 1, 0].map(w => {
+      const s0 = addDays(ws, -7 * w);
+      const ks = []; for (let i = 0; i < 7; i++) ks.push(addDays(s0, i));
+      const ts = tasks.filter(x => ks.indexOf(x.date) >= 0);
+      return { key: s0, label: w === 0 ? 'Nå' : '-' + w + ' u', name: w === 0 ? 'Denne uka' : w + ' uke' + (w > 1 ? 'r' : '') + ' siden', plan: ts.reduce((a, x) => a + x.min, 0), done: ts.filter(x => x.done).reduce((a, x) => a + x.min, 0), cur: w === 0 };
+    });
+  } else {
+    bars = [0, 1, 2, 3, 4, 5, 6].map(i => {
+      const k = addDays(ws, i);
+      const ts = tasks.filter(x => x.date === k);
+      return { key: k, label: 'MTOTFLS'[i], name: k, plan: ts.reduce((a, x) => a + x.min, 0), done: ts.filter(x => x.done).reduce((a, x) => a + x.min, 0), cur: k === t };
+    });
+  }
+
+  const proj = {};
+  scope.forEach(x => { const k = x.project || 'Uten prosjekt'; proj[k] = (proj[k] || 0) + (x.done ? (x.actual || x.min) : x.min); });
+  const projects = Object.keys(proj).map(k => ({ name: k, min: proj[k] })).sort((a, b) => b.min - a.min).slice(0, 6);
+
+  const heat = [];
+  const hs = addDays(ws, -28);
+  for (let i = 0; i < 35; i++) {
+    const k = addDays(hs, i);
+    if (k > t) { heat.push({ key: k, v: null }); continue; }
+    const ts = tasks.filter(x => x.date === k);
+    heat.push({ key: k, v: ts.length ? ts.filter(x => x.done).length / ts.length : 0, today: k === t, empty: !ts.length });
+  }
+
+  const best = (state.habits || []).map(h => ({ name: h.name, n: habitStreak(h) })).sort((a, b) => b.n - a.n)[0] || { name: '', n: 0 };
+  const P = planDay(state, t, opts);
+  return {
+    doneN: done.length, total: scope.length, pct: scope.length ? Math.round(done.length / scope.length * 100) : 0,
+    focusMin, focusTodayMin: focusToday.reduce((a, f) => a + f.min, 0), sessionsToday: focusToday.length,
+    accRows, accAvg, bars, projects, heat, best, today: P
+  };
+}
+
+export function projectList(state) {
+  const names = {};
+  state.tasks.filter(t => !t.repeat && t.project).forEach(t => { names[t.project] = true; });
+  Object.keys(state.projects || {}).forEach(k => { names[k] = true; });
+  const t0 = todayKey();
+  return Object.keys(names).map(name => {
+    const ts = state.tasks.filter(t => !t.repeat && t.project === name);
+    const total = ts.reduce((a, t) => a + t.min, 0);
+    const doneM = ts.filter(t => t.done).reduce((a, t) => a + t.min, 0);
+    const left = total - doneM;
+    const deadline = ((state.projects || {})[name] || {}).deadline || null;
+    let status = 'ok', note = 'Ingen frist';
+    if (deadline) {
+      const days = Math.max(0, diffDays(t0, deadline));
+      const perDay = days > 0 ? left / days : left;
+      if (left === 0) { status = 'done'; note = 'Alt gjort'; }
+      else if (days === 0) { status = 'late'; note = 'Frist i dag · ' + Math.round(left) + ' m igjen'; }
+      else if (perDay > 150) { status = 'late'; note = 'Ligger etter · trenger ' + Math.round(perDay) + ' m/dag'; }
+      else { status = 'ok'; note = 'I rute · ' + days + ' dager igjen'; }
+      const unplanned = ts.filter(t => !t.done && !t.date).length;
+      if (unplanned) note += ' · ' + unplanned + ' uten dato';
+    }
+    return { name, tasks: ts, total, doneM, left, deadline, status, note, open: ts.filter(t => !t.done).length };
+  }).sort((a, b) => (a.status === 'late' ? -1 : 0) - (b.status === 'late' ? -1 : 0) || b.left - a.left);
+}
+
+/** Fordeler innboks-oppgaver utover de neste dagene der det er ledig tid. */
+export function distributeInbox(state, days, opts) {
+  const inbox = state.tasks.filter(t => !t.date && !t.repeat && !t.done).sort((a, b) => (b.imp - a.imp) || (a.order - b.order));
+  if (!inbox.length) return { state, moved: 0 };
+  let s = state, moved = 0;
+  const t0 = todayKey();
+  for (const task of inbox) {
+    for (let i = 0; i < days; i++) {
+      const k = addDays(t0, i);
+      if (i === 0) continue;
+      const wd = new Date(k + 'T12:00:00').getDay();
+      if (wd === 0 || wd === 6) continue;
+      const P = planDay(s, k, opts);
+      if (P.free >= task.min) {
+        s = Object.assign({}, s, { tasks: s.tasks.map(x => (x.id === task.id ? Object.assign({}, x, { date: k, order: Date.now() + moved }) : x)) });
+        moved++; break;
+      }
+    }
+  }
+  return { state: s, moved };
+}
+
+export { dayTasks, monIdx };

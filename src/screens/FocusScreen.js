@@ -1,0 +1,356 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Image, PanResponder, ScrollView, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle } from 'react-native-svg';
+import { BREAK, C, F, TAB_H, projHue } from '../theme';
+import CalmFocus from '../components/CalmFocus';
+import { celebrate } from '../components/Celebrate';
+import Icon from '../components/Icon';
+import { Btn, Chip, FadeIn, Glass, IconBtn, Label, Press, Ring, Segmented, st, Switch, Txt } from '../components/ui';
+import { useStore } from '../store';
+import { useNav } from '../nav';
+import { planDay } from '../logic/plan';
+import { addDays, clock, fmtDur, todayKey } from '../logic/dates';
+import { fmtClock, liveRemain, progressOf, taskLen } from '../logic/focus';
+import { testFocusAlarm } from '../native/notify';
+import { SOUNDS, previewSound, setVolume, stopSound } from '../native/sound';
+import { haptic } from '../native/haptics';
+import { IMG } from '../assets';
+
+const SIZE = 264, R = 114, CIRC = 2 * Math.PI * R;
+const ALARM_TXT = { alarm: 'Ringer som alarm', sound: 'Varsel med lyd', vibrate: 'Bare vibrasjon', silent: 'Stille varsel' };
+const ALARM_COL = { alarm: '#E0604B', sound: '#CF8217', vibrate: '#8A50D6', silent: '#66708A' };
+
+export default function FocusScreen() {
+  const { state, A, events, say } = useStore();
+  const nav = useNav();
+  const insets = useSafeAreaInsets();
+  const f = state.focus;
+  const S = state.settings;
+  const [now, setNow] = useState(Date.now());
+  const [alarmOpen, setAlarmOpen] = useState(false);
+  const breath = useRef(new Animated.Value(1)).current;
+  const ring = useRef(new Animated.Value(0)).current;
+  const swipeX = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!f.running) return;
+    const iv = setInterval(() => { setNow(Date.now()); A.focusCheck(); }, 500);
+    return () => clearInterval(iv);
+  }, [f.running]);
+  useEffect(() => { setNow(Date.now()); }, [f.taskId, f.remain, f.mode]);
+
+  useEffect(() => {
+    if (nav.focusId) { A.focusSelect(nav.focusId, true); nav.setFocusId(null); }
+  }, [nav.focusId]);
+
+  const P = useMemo(() => planDay(state, todayKey(), { events }), [state.tasks, state.days, state.settings, events]);
+  const open = P.placed.filter(t => !t.done);
+  const task = state.tasks.find(t => t.id === f.taskId) || null;
+  useEffect(() => { if (!f.taskId && open[0] && f.mode === 'focus') A.focusSelect(open[0].id, false); }, [f.taskId, open.length]);
+
+  const idx = task ? open.findIndex(t => t.id === task.id) : -1;
+  const nextTask = open.find((t, i) => i > idx && t.id !== (task && task.id)) || open.find(t => t.id !== (task && task.id)) || null;
+  const go = dir => {
+    if (!open.length) return;
+    const j = idx < 0 ? 0 : (idx + dir + open.length) % open.length;
+    if (open[j] && (!task || open[j].id !== task.id)) { haptic('select'); A.focusSelect(open[j].id, false); }
+  };
+  const goRef = useRef(go); goRef.current = go;
+  const swipe = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (e, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+    onPanResponderMove: (e, g) => swipeX.setValue(g.dx * 0.5),
+    onPanResponderRelease: (e, g) => {
+      if (Math.abs(g.dx) > 60) {
+        const dir = g.dx < 0 ? 1 : -1;
+        Animated.timing(swipeX, { toValue: -dir * 160, duration: 120, useNativeDriver: true }).start(() => {
+          goRef.current(dir); swipeX.setValue(dir * 160);
+          Animated.spring(swipeX, { toValue: 0, useNativeDriver: true, damping: 18, stiffness: 220 }).start();
+        });
+      } else Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }).start();
+    }
+  }), []);
+
+  const remain = liveRemain(f, now);
+  const total = Math.max(1, f.len * 60);
+  const pct = 1 - remain / total;
+  const isBreak = f.mode === 'break';
+  const started = remain < total;
+  const col = isBreak ? BREAK : task && task.project ? projHue(state, task.project).c : C.accent;
+
+  useEffect(() => {
+    if (f.running && remain <= 60) {
+      const a = Animated.loop(Animated.sequence([
+        Animated.timing(breath, { toValue: 0.45, duration: 800, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(breath, { toValue: 1, duration: 800, easing: Easing.inOut(Easing.sin), useNativeDriver: true })
+      ]));
+      a.start(); return () => { a.stop(); breath.setValue(1); };
+    }
+  }, [f.running, remain <= 60]);
+  useEffect(() => {
+    if (!isBreak && !f.running) return;
+    const a = Animated.loop(Animated.sequence([
+      Animated.timing(ring, { toValue: 1, duration: 4000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      Animated.timing(ring, { toValue: 0, duration: 4000, easing: Easing.inOut(Easing.sin), useNativeDriver: true })
+    ]));
+    a.start(); return () => { a.stop(); ring.setValue(0); };
+  }, [isBreak, f.running]);
+
+  const focusToday = (state.focusLog || []).filter(x => x.date === todayKey());
+  const todayMin = focusToday.reduce((a, x) => a + x.min, 0);
+  const bySess = {};
+  focusToday.forEach(x => {
+    const tk = state.tasks.find(t => t.id === x.taskId);
+    const k = x.taskId || 'x';
+    if (!bySess[k]) bySess[k] = { k, title: tk ? tk.title : 'Fokus', min: 0, c: tk && tk.project ? projHue(state, tk.project).c : C.accent };
+    bySess[k].min += x.min;
+  });
+  const todaySessions = Object.keys(bySess).map(k => bySess[k]).filter(x => x.min > 0).sort((a, b) => b.min - a.min);
+  const paused = Object.keys(f.saved || {}).map(id => state.tasks.find(t => t.id === id)).filter(t => t && !t.done && (!task || t.id !== task.id));
+  const queue = open.filter(t => (!task || t.id !== task.id) && !(f.saved || {})[t.id]).slice(0, 5);
+  const fullLen = task ? taskLen(task) : null;
+  const lens = isBreak ? [5, 10, 15] : [15, 25, 45, 60];
+  const alarm = S.focusAlarm || 'alarm';
+  const [calm, setCalm] = useState(false);
+  const [note, setNote] = useState('');
+  const saveNote = () => { if (!note.trim()) return; A.addFromText(note.trim(), { inbox: true }); setNote(''); haptic('success'); };
+  const openDnd = () => {
+    haptic('select');
+    try { require('expo-intent-launcher').startActivityAsync('android.settings.ZEN_MODE_SETTINGS').catch(() => say('Åpne «Ikke forstyrr» fra hurtiginnstillingene')); } catch (e) { say('Åpne «Ikke forstyrr» fra hurtiginnstillingene'); }
+  };
+  const goal = S.focusGoal || 240;
+  useEffect(() => {
+    if (todayMin >= goal && S.goalDone !== todayKey() && todayMin > 0) { A.setSetting('goalDone', todayKey()); celebrate('confetti'); say('Dagsmålet for fokus er nådd – ' + fmtDur(todayMin) + ' 🎯'); }
+  }, [todayMin >= goal]);
+  const goalStreak = useMemo(() => {
+    const per = {};
+    (state.focusLog || []).forEach(x => { per[x.date] = (per[x.date] || 0) + x.min; });
+    let k = todayKey(), n = 0;
+    if ((per[k] || 0) < goal) k = addDays(k, -1);
+    for (let i = 0; i < 365 && (per[k] || 0) >= goal; i++) { n++; k = addDays(k, -1); }
+    return n;
+  }, [state.focusLog, goal]);
+  const sound = S.focusSound || 'off';
+  const vol = S.focusVolume != null ? S.focusVolume : 0.6;
+  const bottomPad = Math.max(insets.bottom, 10) + TAB_H + 24;
+  const big = remain >= 3600;
+
+  return (
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingTop: insets.top + 10, paddingBottom: bottomPad, paddingHorizontal: 18, alignItems: 'center', gap: 14 }}>
+      <View style={{ alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingHorizontal: 4 }}>
+        <View>
+          <Label>{isBreak ? 'Pause' : f.running ? 'Pågår' : 'Fokusøkt'}</Label>
+          <Txt w="x" style={{ fontSize: 32, letterSpacing: -1.1, marginTop: 4 }}>Fokus</Txt>
+        </View>
+        <Press onPress={() => nav.open('timelog', todayKey())} accessibilityLabel="Dagens fokusmål og tidslogg" style={[st.chipBg, { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingLeft: 6, paddingRight: 12, borderRadius: 20, marginBottom: 2 }]}>
+          <Ring size={28} stroke={3.5} pct={Math.min(1, todayMin / goal)} color={todayMin >= goal ? '#2E9670' : C.accent}>
+            {todayMin >= goal ? <Icon name="check" size={11} color="#2E9670" stroke={3} /> : null}
+          </Ring>
+          <View>
+            <Txt w="b" style={{ fontSize: 12.5 }}>{fmtDur(todayMin)} av {fmtDur(goal)}</Txt>
+            <Txt style={{ fontSize: 10.5, color: C.muted }}>{goalStreak >= 2 ? '🔥 ' + goalStreak + ' dager på rad' : 'dagsmål · tidslogg'}</Txt>
+          </View>
+        </Press>
+      </View>
+
+      {/* Oppgavevelger: sveip eller bruk pilene for å bla mellom dagens oppgaver */}
+      <Animated.View {...swipe.panHandlers} style={{ alignSelf: 'stretch', transform: [{ translateX: swipeX }] }}>
+        <View style={[st.glass, { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 6, borderRadius: 24 }]}>
+          <Press onPress={() => go(-1)} hitSlop={8} accessibilityLabel="Forrige oppgave" style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevL" size={20} color={open.length > 1 ? C.text : C.checkOff} /></Press>
+          <Press scale={0.98} onPress={() => task && nav.open('task', task.id)} style={{ flex: 1, alignItems: 'center', gap: 5 }}>
+            <Txt style={{ fontSize: 12, color: C.muted }}>{isBreak ? 'Strekk på deg og drikk vann' : task ? (idx >= 0 ? 'Oppgave ' + (idx + 1) + ' av ' + open.length + (task.s != null ? '' : '') : 'Valgt oppgave') : 'Ingen oppgave valgt'}</Txt>
+            <Txt w="x" numberOfLines={2} style={{ fontSize: 19, textAlign: 'center', letterSpacing: -0.3 }}>{isBreak ? 'Pause' : task ? task.title : 'Velg en oppgave'}</Txt>
+            {!isBreak && task ? (
+              <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                {task.project ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 9, backgroundColor: projHue(state, task.project).soft }}><View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: projHue(state, task.project).c }} /><Txt w="s" style={{ fontSize: 11.5 }}>{task.project}</Txt></View> : null}
+                <Txt style={{ fontSize: 12, color: C.muted }}>{fmtDur(task.min)}{task.actual ? ' · ' + fmtDur(task.actual) + ' logget' : ''}</Txt>
+              </View>
+            ) : null}
+          </Press>
+          <Press onPress={() => go(1)} hitSlop={8} accessibilityLabel="Neste oppgave" style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevR" size={20} color={open.length > 1 ? C.text : C.checkOff} /></Press>
+        </View>
+        {open.length > 1 && open.length <= 12 ? (
+          <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 5, marginTop: 8 }}>
+            {open.map((t, i) => <View key={t.id} style={{ width: i === idx ? 16 : 6, height: 6, borderRadius: 3, backgroundColor: i === idx ? col : (f.saved || {})[t.id] ? C.accentSoft : C.faint }} />)}
+          </View>
+        ) : null}
+      </Animated.View>
+
+      <View style={{ width: SIZE + 40, height: SIZE + 20, alignItems: 'center', justifyContent: 'center' }}>
+        {isBreak ? (
+          <Animated.Image source={IMG.ring} style={{ position: 'absolute', width: SIZE + 30, height: SIZE + 30, opacity: ring.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1] }), transform: [{ scale: ring.interpolate({ inputRange: [0, 1], outputRange: [0.86, 1.04] }) }] }} />
+        ) : (
+          <Animated.View style={{ position: 'absolute', width: SIZE + 30, height: SIZE + 30, borderRadius: (SIZE + 30) / 2, backgroundColor: col, opacity: ring.interpolate({ inputRange: [0, 1], outputRange: [0.06, 0.16] }), transform: [{ scale: ring.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1.03] }) }] }} />
+        )}
+        <Animated.View style={{ opacity: breath, position: 'absolute' }}>
+          <Svg width={SIZE} height={SIZE} style={{ transform: [{ rotate: '-90deg' }] }}>
+            <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} stroke={C.ghost} strokeWidth={12} fill={C.glassLo} />
+            <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} stroke={col} strokeWidth={12} fill="none" strokeLinecap="round" strokeDasharray={CIRC + ' ' + CIRC} strokeDashoffset={CIRC * (1 - pct)} />
+          </Svg>
+        </Animated.View>
+        <View style={{ alignItems: 'center' }}>
+          {!f.running && !started && !isBreak ? <Image source={IMG.ill.focus} style={{ width: 46, height: 46, marginBottom: 2 }} /> : null}
+          <Txt w="x" style={{ fontSize: big ? 46 : 58, letterSpacing: big ? -1.6 : -2.4, fontVariant: ['tabular-nums'] }}>{fmtClock(remain)}</Txt>
+          <Txt style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{f.running ? 'av ' + fmtDur(f.len) + ' · ferdig ' + clock(new Date(now + remain * 1000).getHours() * 60 + new Date(now + remain * 1000).getMinutes()) : started ? 'pauset' : 'trykk start'}</Txt>
+        </View>
+      </View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ alignSelf: 'stretch', flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 2, alignItems: 'center', flexGrow: 1, justifyContent: 'center' }}>
+        <Press onPress={() => A.focusSetLen(f.len - 5)} accessibilityLabel="5 minutter kortere" style={[st.chipBg, { width: 34, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' }]}><Txt w="b">−</Txt></Press>
+        {!isBreak && fullLen ? <Chip small label={'Hele · ' + fmtDur(fullLen)} active={f.len === fullLen} onPress={() => A.focusSetLen(fullLen)} /> : null}
+        {lens.filter(m => m !== fullLen).map(m => <Chip key={m} small label={m + 'm'} active={f.len === m} onPress={() => A.focusSetLen(m)} />)}
+        {!lens.includes(f.len) && f.len !== fullLen ? <Chip small label={fmtDur(f.len)} active onPress={() => {}} /> : null}
+        <Press onPress={() => A.focusSetLen(f.len + 5)} accessibilityLabel="5 minutter lengre" style={[st.chipBg, { width: 34, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' }]}><Txt w="b">+</Txt></Press>
+      </ScrollView>
+
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 22 }}>
+        <IconBtn name="rotate" size={54} label="Start på nytt" onPress={A.focusReset} />
+        <Press onPress={A.focusToggle} accessibilityLabel={f.running ? 'Pause' : started ? 'Fortsett' : 'Start'} style={{ width: 86, height: 86, borderRadius: 43, alignItems: 'center', justifyContent: 'center', backgroundColor: isBreak ? BREAK : C.ink, shadowColor: col, shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 10 }}>
+          <Icon name={f.running ? 'pause' : 'play'} size={30} color="#FFFFFF" fill />
+        </Press>
+        <IconBtn name="chevR" size={54} label="Neste oppgave" onPress={() => go(1)} />
+      </View>
+
+      {!isBreak && task ? (
+        <View style={{ alignSelf: 'stretch', gap: 8 }}>
+          <Press scale={0.98} onPress={() => A.focusCompleteTask(nextTask ? nextTask.id : null, S.focusAutoNext !== false && (f.running || started))}
+            accessibilityLabel="Oppgaven er ferdig, gå til neste"
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 22, backgroundColor: col }}>
+            <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: C.glassLo, alignItems: 'center', justifyContent: 'center' }}><Icon name="check" size={17} color="#FFFFFF" stroke={3} /></View>
+            <View style={{ flex: 1 }}>
+              <Txt w="x" style={{ fontSize: 15, color: '#FFFFFF' }}>Ferdig med oppgaven</Txt>
+              <Txt numberOfLines={1} style={{ fontSize: 12, color: 'rgba(255,255,255,0.85)', marginTop: 1 }}>{nextTask ? (S.focusAutoNext !== false && (f.running || started) ? 'Starter neste: ' : 'Neste: ') + nextTask.title : 'Det var den siste i dag'}</Txt>
+            </View>
+            <Icon name="chevR" size={18} color="#FFFFFF" />
+          </Press>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Btn label="Juster tid" kind="soft" icon="timer" onPress={() => nav.open('logTime', task.id)} style={{ flex: 1 }} />
+            <Btn label="Avslutt økt" kind="soft" icon="flag" onPress={() => A.focusFinish(false)} style={{ flex: 1 }} />
+            <Btn label="Detaljer" kind="soft" icon="note" onPress={() => nav.open('task', task.id)} style={{ flex: 1 }} />
+          </View>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Btn label="Rolig skjerm" kind="soft" icon="moon" onPress={() => { haptic('select'); setCalm(true); }} style={{ flex: 1 }} />
+            <Btn label="Ikke forstyrr" kind="soft" icon="bell" onPress={openDnd} style={{ flex: 1 }} />
+          </View>
+          <View style={[st.chipBg, { flexDirection: 'row', alignItems: 'center', height: 46, borderRadius: 23, paddingLeft: 14, paddingRight: 5 }]}>
+            <Icon name="note" size={15} color={C.muted} />
+            <TextInput value={note} onChangeText={setNote} placeholder="Kom på noe? Skriv det ned, fortsett å jobbe" placeholderTextColor={C.placeholder}
+              onSubmitEditing={saveNote} returnKeyType="done" style={{ flex: 1, marginLeft: 8, fontFamily: F.m, fontSize: 14, color: C.text, paddingVertical: 0 }} />
+            {note ? <Press onPress={saveNote} accessibilityLabel="Lagre i innboksen" style={[st.ink, { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }]}><Icon name="inbox" size={15} color="#FFFFFF" /></Press> : null}
+          </View>
+        </View>
+      ) : null}
+
+      <Glass style={{ alignSelf: 'stretch', padding: 14, gap: 12 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ width: 32, height: 32, borderRadius: 11, backgroundColor: '#1D88BF', alignItems: 'center', justifyContent: 'center' }}><Icon name="drop" size={15} color="#FFFFFF" stroke={2.2} /></View>
+          <View style={{ flex: 1 }}>
+            <Txt w="b" style={{ fontSize: 14 }}>Lyd under fokus</Txt>
+            <Txt style={{ fontSize: 12, color: C.muted, marginTop: 1 }}>{sound === 'off' ? 'Stille' : 'Spilles mens økten går · stopper ved pause'}</Txt>
+          </View>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 6 }}>
+          {SOUNDS.map(x => {
+            const on = sound === x.key;
+            return (
+              <Press key={x.key} onPress={() => { A.setSetting('focusSound', x.key); haptic('select'); if (x.key === 'off') stopSound(); else if (!f.running) previewSound(x.key, vol); }}
+                accessibilityLabel={'Lyd: ' + x.name} accessibilityState={{ selected: on }}
+                style={[{ flex: 1, height: 62, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 5 }, on ? { backgroundColor: x.key === 'off' ? C.ink : '#1D88BF' } : st.chipBg]}>
+                <Icon name={x.icon} size={17} color={on ? '#FFFFFF' : C.text} stroke={2.1} />
+                <Txt w="b" style={{ fontSize: 11.5, color: on ? '#FFFFFF' : C.text }}>{x.name}</Txt>
+              </Press>
+            );
+          })}
+        </View>
+        {sound !== 'off' ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Txt w="b" style={{ fontSize: 12, color: C.muted }}>Volum</Txt>
+            <View style={{ flex: 1, flexDirection: 'row', gap: 4, alignItems: 'flex-end', height: 24 }}>
+              {[0.2, 0.35, 0.5, 0.65, 0.8, 1].map((v, i) => (
+                <Press key={v} onPress={() => { A.setSetting('focusVolume', v); setVolume(v); haptic('select'); }} accessibilityLabel={'Volum ' + Math.round(v * 100) + ' prosent'} hitSlop={6}
+                  style={{ flex: 1, height: 8 + i * 3, borderRadius: 4, backgroundColor: vol >= v - 0.01 ? '#1D88BF' : C.faint }} />
+              ))}
+            </View>
+            <Txt w="b" style={{ width: 38, textAlign: 'right', fontSize: 12, color: C.muted }}>{Math.round(vol * 100)}%</Txt>
+          </View>
+        ) : null}
+      </Glass>
+
+      <Glass style={{ alignSelf: 'stretch', padding: 14, gap: 10 }}>
+        <Press onPress={() => setAlarmOpen(v => !v)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} accessibilityLabel="Alarm">
+          <View style={{ width: 32, height: 32, borderRadius: 11, backgroundColor: ALARM_COL[alarm], alignItems: 'center', justifyContent: 'center' }}><Icon name="bell" size={16} color="#FFFFFF" stroke={2.2} /></View>
+          <View style={{ flex: 1 }}>
+            <Txt w="b" style={{ fontSize: 14 }}>Alarm og flyt</Txt>
+            <Txt style={{ fontSize: 12, color: C.muted, marginTop: 1 }} numberOfLines={1}>{ALARM_TXT[alarm]}{S.focusFive ? ' · 5 min igjen' : ''}{S.focusAutoNext !== false ? ' · auto neste' : ''}</Txt>
+          </View>
+          <Icon name={alarmOpen ? 'up' : 'down'} size={16} color={C.muted} />
+        </Press>
+        {alarmOpen ? (
+          <View style={{ gap: 10 }}>
+            <Segmented small value={alarm} onChange={v => A.setSetting('focusAlarm', v)} options={[['alarm', 'Alarm'], ['sound', 'Lyd'], ['vibrate', 'Vibrer'], ['silent', 'Stille']]} />
+            {[['focusFive', 'Varsel 5 min før slutt'], ['focusHalf', 'Signal halvveis'], ['focusAutoNext', 'Start neste oppgave automatisk'], ['focusOpen', 'Hopp hit når jeg starter fra en oppgave']].map(([k, l]) => (
+              <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Txt w="s" style={{ flex: 1, fontSize: 13.5 }}>{l}</Txt>
+                <Switch label={l} value={k === 'focusAutoNext' ? S[k] !== false : !!S[k]} onChange={v => A.setSetting(k, v)} />
+              </View>
+            ))}
+            <Btn label="Test alarmen (3 sek)" kind="soft" icon="bell" onPress={() => testFocusAlarm(alarm)} style={{ alignSelf: 'flex-start' }} />
+            <Txt style={{ fontSize: 11.5, color: C.muted, lineHeight: 16 }}>«Alarm» ringer via alarmvolumet, også når telefonen står på lydløs. Timeren går selv om appen er lukket.</Txt>
+          </View>
+        ) : null}
+      </Glass>
+
+      {paused.length ? (
+        <Glass style={{ alignSelf: 'stretch', padding: 14, gap: 2 }}>
+          <Label style={{ marginBottom: 6 }}>Pauset – fortsett der du slapp</Label>
+          {paused.map(t => {
+            const pr = progressOf(f, t.id, now);
+            const pc = t.project ? projHue(state, t.project).c : C.accent;
+            return (
+              <Press key={t.id} scale={0.98} onPress={() => A.focusSelect(t.id, false)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, height: 46 }}>
+                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: pc, alignItems: 'center', justifyContent: 'center' }}><Icon name="pause" size={11} color="#FFFFFF" fill /></View>
+                <Txt w="s" numberOfLines={1} style={{ flex: 1, fontSize: 14 }}>{t.title}</Txt>
+                <Txt w="b" style={{ fontSize: 12, color: C.text, fontVariant: ['tabular-nums'] }}>{pr ? fmtClock(pr.remain) + ' igjen' : ''}</Txt>
+              </Press>
+            );
+          })}
+        </Glass>
+      ) : null}
+
+      <Glass style={{ alignSelf: 'stretch', padding: 14, gap: 2 }}>
+        <Label style={{ marginBottom: 6 }}>Neste opp</Label>
+        {queue.map(t => (
+          <Press key={t.id} scale={0.98} onPress={() => A.focusSelect(t.id, false)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, height: 46 }}>
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.imp ? C.imp : t.project ? projHue(state, t.project).c : C.accent }} />
+            <Txt w="s" numberOfLines={1} style={{ flex: 1, fontSize: 14 }}>{t.title}</Txt>
+            <Txt style={{ fontSize: 12, color: C.muted, fontVariant: ['tabular-nums'] }}>{clock(t.s)} · {fmtDur(t.min)}</Txt>
+          </Press>
+        ))}
+        {!queue.length ? <Txt style={{ fontSize: 13, color: C.muted }}>{open.length ? 'Ingen flere i køen.' : 'Ingen åpne oppgaver i dag.'}</Txt> : null}
+      </Glass>
+
+      {todaySessions.length ? (
+        <FadeIn style={{ alignSelf: 'stretch' }}>
+          <Glass style={{ padding: 14, gap: 10 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Label>Dagens fokus</Label>
+              <Txt w="b" style={{ fontSize: 12, color: C.muted }}>{fmtDur(todayMin)} · {focusToday.length} økter</Txt>
+            </View>
+            <View style={{ flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', backgroundColor: C.faint }}>
+              {todaySessions.map(x => <View key={x.k} style={{ flex: x.min, backgroundColor: x.c, marginRight: 2 }} />)}
+            </View>
+            {todaySessions.slice(0, 4).map(x => (
+              <View key={x.k} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: x.c }} />
+                <Txt w="s" numberOfLines={1} style={{ flex: 1, fontSize: 13 }}>{x.title}</Txt>
+                <Txt style={{ fontSize: 12, color: C.muted, fontVariant: ['tabular-nums'] }}>{fmtDur(x.min)}</Txt>
+              </View>
+            ))}
+          </Glass>
+        </FadeIn>
+      ) : null}
+      <CalmFocus visible={calm} focus={f} title={isBreak ? 'Pause' : task ? task.title : ''} onClose={() => setCalm(false)} onToggle={() => { A.focusToggle(); }} />
+      <Txt style={{ fontSize: 12, color: C.muted, textAlign: 'center', maxWidth: 300 }}>Sveip på oppgaven for å bla. Tiden lagres per oppgave, så du kan alltid fortsette der du slapp.</Txt>
+    </ScrollView>
+  );
+}

@@ -1,0 +1,7 @@
+{
+  "name": "dagplan-share",
+  "version": "1.0.0",
+  "description": "Tar imot tekst og lenker delt til Dagplan fra andre apper",
+  "main": "index.js",
+  "private": true
+}

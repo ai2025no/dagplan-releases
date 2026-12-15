@@ -1,0 +1,123 @@
+{
+  "expo": {
+    "name": "Dagplan",
+    "slug": "dagplan",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "scheme": "dagplan",
+    "backgroundColor": "#E6E8F1",
+    "android": {
+      "package": "no.ai2025.dagplan",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#E6E8F1",
+        "backgroundImage": "./assets/adaptive-bg.png",
+        "monochromeImage": "./assets/monochrome-icon.png"
+      },
+      "softwareKeyboardLayoutMode": "resize",
+      "permissions": [
+        "READ_CALENDAR",
+        "POST_NOTIFICATIONS",
+        "VIBRATE",
+        "RECEIVE_BOOT_COMPLETED",
+        "SCHEDULE_EXACT_ALARM",
+        "USE_EXACT_ALARM",
+        "WRITE_CALENDAR",
+        "REQUEST_INSTALL_PACKAGES",
+        "ACCESS_NOTIFICATION_POLICY"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 140,
+          "backgroundColor": "#E6E8F1"
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#4F5BEA"
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Dagplan leser kalenderen din for å planlegge dagen rundt avtalene dine."
+        }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "Dagplan",
+              "label": "Dagplan – i dag",
+              "description": "Dagens oppgaver, fokus med start/pause/neste, avkryssing og + for ny oppgave",
+              "minWidth": "250dp",
+              "minHeight": "180dp",
+              "previewImage": "./assets/widget-preview.png",
+              "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "DagplanFokus",
+              "label": "Dagplan – fokus",
+              "description": "Liten fokus-widget: start og pause, og når økten er ferdig",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "previewImage": "./assets/widget-focus-preview.png",
+              "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "DagplanVaner",
+              "label": "Dagplan – vaner",
+              "description": "Kryss av dagens vaner rett fra hjemskjermen",
+              "minWidth": "180dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 3,
+              "targetCellHeight": 2,
+              "previewImage": "./assets/widget-habits-preview.png",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": true
+        }
+      ],
+      "./plugins/withShortcuts",
+      "./plugins/withShareIntent",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Dagplan bruker mikrofonen når du sier en oppgave.",
+          "speechRecognitionPermission": "Dagplan gjør tale om til tekst når du sier en oppgave.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Dagplan bruker bilder når du legger et bilde ved en oppgave.",
+          "cameraPermission": "Dagplan bruker kameraet når du tar et bilde til en oppgave.",
+          "microphonePermission": false
+        }
+      ]
+    ]
+  }
+}
