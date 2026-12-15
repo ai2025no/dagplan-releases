@@ -230,10 +230,10 @@ export function StoreProvider({ children }) {
         const sec = r.logSec || 0;
         set(s => {
           let n = Object.assign({}, s, { focus: r.focus }, extra || {});
-          if (sec >= 5 && tid) {
+          if (Math.abs(sec) >= 5 && tid) {
             const min = Math.round(sec / 6) / 10;
-            n.focusLog = (s.focusLog || []).concat([{ date: todayKey(), min, taskId: tid, at: Date.now() }]).slice(-500);
-            n.tasks = n.tasks.map(x => (x.id === tid ? Object.assign({}, x, { actual: Math.round(((x.actual || 0) + min) * 10) / 10 }) : x));
+            n.focusLog = (s.focusLog || []).concat([{ id: uid(), date: todayKey(), min, taskId: tid, at: Date.now(), kind: sec < 0 ? 'manual' : undefined }]).slice(-800);
+            n.tasks = n.tasks.map(x => (x.id === tid ? Object.assign({}, x, { actual: Math.max(0, Math.round(((x.actual || 0) + min) * 10) / 10) }) : x));
             if (r.focus.mode === 'focus') n.focus = Object.assign({}, n.focus, { streak: (r.focus.streak || 0) + (r.breakMin != null ? 0 : sec) });
           }
           return n;
@@ -282,6 +282,20 @@ export function StoreProvider({ children }) {
         api._focusApply({ focus: f, logSec: p.logSec });
         cancelFocusNotice(); if (was) api._notice(f);
         haptic('select');
+      },
+      /** Dra i fokus-ringen: sett hvor mye av økten som er brukt. Forskjellen føres i tidsloggen. */
+      focusSetElapsed(sec) {
+        const s0 = stateRef.current, f0 = s0.focus, now = Date.now();
+        const was = f0.running;
+        const p = fPause(f0, now);
+        const total = p.focus.len * 60;
+        const oldRemain = p.focus.remain;
+        const newRemain = Math.max(0, Math.min(total, Math.round(total - sec)));
+        let f = Object.assign({}, p.focus, { remain: newRemain, startRemain: newRemain });
+        if (was && newRemain > 0) f = fStart(f, now);
+        api._focusApply({ focus: f, logSec: p.focus.mode === 'focus' ? p.logSec + (oldRemain - newRemain) : 0 });
+        cancelFocusNotice(); if (was && newRemain > 0) api._notice(f);
+        say(newRemain > 0 ? 'Brukt ' + mmss(total - newRemain) + ' · ' + mmss(newRemain) + ' igjen' : 'Hele økten er brukt');
       },
       focusExtend(m) {
         const f = fExtend(Object.assign({}, stateRef.current.focus, { done: null }), m, Date.now());
@@ -522,14 +536,42 @@ export function StoreProvider({ children }) {
         snap(); set(() => r.state); haptic('success'); say(r.moved + ' oppgaver fordelt utover uka', true);
       },
       /** Flytter flere oppgaver på én gang (uten varsel per oppgave). */
-      moveMany(ids, date, label) {
+      moveMany(ids, date, label, first) {
         if (!ids.length) return;
         snap();
         const now = Date.now();
-        mapTasks(t => (ids.indexOf(t.id) >= 0 ? Object.assign({}, t, { date, at: null, order: now + ids.indexOf(t.id) }) : t));
+        // first: legges øverst på dagen (før alt annet), i samme rekkefølge som de ble valgt
+        mapTasks(t => (ids.indexOf(t.id) >= 0 ? Object.assign({}, t, { date, at: null, someday: false, order: first ? -1e9 + now / 1e4 + ids.indexOf(t.id) : now + ids.indexOf(t.id) }) : t));
         haptic('success');
         say(ids.length + (ids.length === 1 ? ' oppgave' : ' oppgaver') + ' flyttet til ' + (label || (date == null ? 'innboksen' : date === todayKey() ? 'i dag' : date === addDays(todayKey(), 1) ? 'i morgen' : date)), true);
       },
+      doneMany(ids) {
+        if (!ids.length) return;
+        snap();
+        mapTasks(t => (ids.indexOf(t.id) >= 0 ? Object.assign({}, t, { done: true, doneAt: Date.now() }) : t));
+        haptic('success'); say(ids.length + ' markert som gjort', true);
+      },
+      deleteMany(ids) {
+        if (!ids.length) return;
+        snap();
+        set(s => Object.assign({}, s, { tasks: s.tasks.filter(t => ids.indexOf(t.id) < 0) }));
+        haptic('medium'); say(ids.length + ' slettet', true);
+      },
+      /** Ny dag: ugjorte oppgaver fra tidligere dager flyttes til i dag og legges øverst (første prioritet). */
+      autoCarry() {
+        const s0 = stateRef.current, today = todayKey();
+        if (!s0 || s0.settings.autoCarry === false || s0.settings.lastCarry === today) return;
+        const late = s0.tasks.filter(t => t.date && t.date < today && !t.done && !t.repeat && !t.someday)
+          .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.order || 0) - (b.order || 0)));
+        const ids = late.map(t => t.id);
+        const base = -1e9 + Date.now() / 1e4;
+        set(s => Object.assign({}, s, {
+          settings: Object.assign({}, s.settings, { lastCarry: today }),
+          carryNote: ids.length ? { date: today, ids } : s.carryNote,
+          tasks: ids.length ? s.tasks.map(t => (ids.indexOf(t.id) >= 0 ? Object.assign({}, t, { carriedFrom: t.date, date: today, at: null, order: base + ids.indexOf(t.id), moves: (t.moves || 0) + 1 }) : t)) : s.tasks
+        }));
+      },
+      clearCarryNote() { set(s => Object.assign({}, s, { carryNote: null })); },
       /** Fordeler oppgaver utover dagene fra `fromKey` der det er ledig tid. Det som ikke får plass havner i innboksen. */
       spread(ids, fromKey) {
         if (!ids.length) return;

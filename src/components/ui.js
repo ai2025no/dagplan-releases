@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { IMG } from '../assets';
 import Svg, { Circle } from 'react-native-svg';
 import { C, F, solidShadow } from '../theme';
@@ -359,10 +359,13 @@ export function Sheet({ visible, onClose, children, title, onSwipeH, header }) {
 export function Row({ icon, label, hint, onPress, color, last }) {
   return (
     <Press onPress={onPress} scale={0.98} accessibilityRole="button" accessibilityLabel={label}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 14, height: 50, paddingHorizontal: 4, borderBottomWidth: last ? 0 : 1, borderBottomColor: C.line }}>
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingVertical: 8, paddingHorizontal: 4, borderBottomWidth: last ? 0 : 1, borderBottomColor: C.line }}>
       <Icon name={icon} size={20} color={color || C.text} />
-      <Txt w="s" style={{ flex: 1, color: color || C.text }}>{label}</Txt>
-      {hint ? <Txt style={{ fontSize: 12, color: C.muted }}>{hint}</Txt> : null}
+      <View style={{ flex: 1 }}>
+        <Txt w="s" numberOfLines={1} style={{ color: color || C.text }}>{label}</Txt>
+        {hint ? <Txt numberOfLines={2} style={{ fontSize: 12, color: C.muted, marginTop: 1 }}>{hint}</Txt> : null}
+      </View>
+      <Icon name="chevR" size={15} color={C.muted} />
     </Press>
   );
 }
@@ -383,8 +386,89 @@ export function syncStyles() { Object.assign(st, StyleSheet.create({
   btn: { height: 38, paddingHorizontal: 15, borderRadius: 19, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   field: { backgroundColor: C.field, borderRadius: 18, borderWidth: 1, borderColor: C.ghost },
   stepBtn: { width: 42, height: 42, borderRadius: 14, backgroundColor: C.ghost, alignItems: 'center', justifyContent: 'center' },
-  sheet: { backgroundColor: C.sheet, borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingHorizontal: 20, paddingTop: 10, maxHeight: '92%' },
+  sheet: { backgroundColor: C.sheet, borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingHorizontal: 20, paddingTop: 10, maxHeight: '92%', width: '100%', maxWidth: 680, alignSelf: 'center' },
   grabber: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: C.switchOff, marginBottom: 12, marginTop: 2 }
 })); }
 syncStyles();
 
+
+
+// ---------------------------------------------------------------------------------------------
+// Tid: dra-linje og en samlet tidsvelger (stort tall du kan skrive i + dra-linje + hurtigvalg)
+// ---------------------------------------------------------------------------------------------
+const durTxt = m => { m = Math.round(Math.abs(m)); const h = Math.floor(m / 60), r = m % 60; return h ? h + ' t' + (r ? ' ' + r : '') : r + ' m'; };
+
+/** Tolker «45», «1:30», «1t30», «1,5t», «90m» til minutter. */
+export function parseMinutes(txt) {
+  const s = String(txt || '').trim().toLowerCase().replace(',', '.');
+  if (!s) return null;
+  let m = s.match(/^(\d+):(\d{1,2})$/); if (m) return +m[1] * 60 + +m[2];
+  m = s.match(/^(\d+(?:\.\d+)?)\s*t(?:imer?)?\s*(\d+)?\s*m?$/); if (m) return Math.round(+m[1] * 60 + (m[2] ? +m[2] : 0));
+  m = s.match(/^(\d+)\s*m(?:in)?$/); if (m) return +m[1];
+  m = s.match(/^\d+(?:\.\d+)?$/); if (m) return Math.round(+s);
+  return null;
+}
+
+/** Dra-linje for minutter: dra eller trykk hvor som helst på linja. */
+export function Scrub({ value, max, onChange, color, step }) {
+  const [w, setW] = useState(0);
+  const ref = useRef({ w: 0, max, cb: onChange, last: value });
+  ref.current.w = w; ref.current.max = max; ref.current.cb = onChange;
+  const snapM = m => (step ? Math.round(m / step) * step : m < 20 ? Math.round(m) : Math.round(m / 5) * 5);
+  const at = x => snapM(Math.max(0, Math.min(1, x / Math.max(1, ref.current.w))) * ref.current.max);
+  const pan = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponderCapture: () => true,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: e => { const v = at(e.nativeEvent.locationX); ref.current.x0 = e.nativeEvent.pageX - e.nativeEvent.locationX; ref.current.last = v; ref.current.cb(v); haptic('select'); },
+    onPanResponderMove: e => { const v = at(e.nativeEvent.pageX - ref.current.x0); if (v !== ref.current.last) { ref.current.last = v; ref.current.cb(v); haptic('select'); } }
+  }), []);
+  const x = w * Math.min(1, Math.max(0, value) / Math.max(1, max));
+  const every = max > 300 ? 60 : max > 150 ? 30 : max > 60 ? 15 : 10;
+  const ticks = []; for (let m = 0; m <= max; m += every) ticks.push(m);
+  const lbl = m => (m === 0 ? '0' : m % 60 === 0 ? m / 60 + 't' : m > 60 ? Math.floor(m / 60) + 't' + (m % 60) : String(m));
+  return (
+    <View>
+      <View {...pan.panHandlers} onLayout={e => setW(e.nativeEvent.layout.width)} style={{ height: 52, justifyContent: 'center', paddingHorizontal: 0 }} accessibilityRole="adjustable" accessibilityLabel={'Tid ' + durTxt(value)}>
+        <View pointerEvents="none" style={{ height: 12, borderRadius: 6, backgroundColor: C.faint, overflow: 'hidden' }}>
+          <View style={{ width: x, height: 12, backgroundColor: color || C.accent }} />
+        </View>
+        {w ? <View pointerEvents="none" style={{ position: 'absolute', left: Math.max(0, Math.min(w - 32, x - 16)), width: 32, height: 32, borderRadius: 16, backgroundColor: C.solid, borderWidth: 4, borderColor: color || C.accent, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 4 }} /> : null}
+      </View>
+      <View style={{ height: 16 }}>
+        {w ? ticks.map(m => <Txt key={m} style={{ position: 'absolute', left: Math.max(0, Math.min(w - 34, (m / max) * w - 17)), width: 34, textAlign: m === 0 ? 'left' : m === max ? 'right' : 'center', fontSize: 10.5, color: C.muted }}>{lbl(m)}</Txt>) : null}
+      </View>
+    </View>
+  );
+}
+
+/** Tidsvelger: trykk tallet for å skrive inn (45, 1:30, 1t30), dra på linja, eller trykk et hurtigvalg. */
+export function DurationPicker({ value, onChange, max, color, chips, sub, big = 44 }) {
+  const [typing, setTyping] = useState(false);
+  const [txt, setTxt] = useState('');
+  const mx = Math.max(max || 120, Math.ceil(((value || 0) * 1.25) / 30) * 30);
+  const commit = () => { const m = parseMinutes(txt); if (m != null) onChange(Math.max(0, Math.min(1440, m))); setTyping(false); };
+  const step = d => onChange(Math.max(0, (value || 0) + d));
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Pressable onPress={() => step(value <= 20 ? -1 : -5)} accessibilityLabel="Mindre" style={[st.chipBg, { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' }]}><Txt w="x" style={{ fontSize: 20 }}>−</Txt></Pressable>
+        <Pressable onPress={() => { setTxt(''); setTyping(true); }} accessibilityLabel="Skriv inn tid" style={{ flex: 1, alignItems: 'center' }}>
+          {typing ? (
+            <TextInput autoFocus value={txt} onChangeText={setTxt} onSubmitEditing={commit} onBlur={commit} keyboardType="numbers-and-punctuation" returnKeyType="done"
+              placeholder={durTxt(value)} placeholderTextColor={C.placeholder}
+              style={{ fontFamily: F.x, fontSize: big * 0.8, color: C.text, textAlign: 'center', minWidth: 150, paddingVertical: 0, borderBottomWidth: 2, borderBottomColor: color || C.accent }} />
+          ) : <Txt w="x" style={{ fontSize: big, letterSpacing: -1.4, fontVariant: ['tabular-nums'] }}>{durTxt(value)}</Txt>}
+          <Txt style={{ fontSize: 11.5, color: sub ? (sub.color || C.muted) : C.muted, marginTop: 2 }}>{typing ? '45 · 1:30 · 1t30 · 90m' : sub ? sub.text : 'trykk for å skrive inn'}</Txt>
+        </Pressable>
+        <Pressable onPress={() => step(value < 20 ? 1 : 5)} accessibilityLabel="Mer" style={[st.chipBg, { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' }]}><Txt w="x" style={{ fontSize: 20 }}>+</Txt></Pressable>
+      </View>
+      <Scrub value={value} max={mx} onChange={onChange} color={color} />
+      {chips && chips.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+          {chips.map(c => <Chip key={c.label} small label={c.label} active={c.value === value} onPress={() => { haptic('select'); onChange(c.value); }} />)}
+        </ScrollView>
+      ) : null}
+    </View>
+  );
+}

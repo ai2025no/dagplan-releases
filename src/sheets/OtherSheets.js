@@ -51,13 +51,42 @@ function Toggle({ label, sub, value, onChange, icon, tint }) {
 function Group({ title, children, hint }) {
   return (
     <View style={{ gap: 6 }}>
-      <Txt w="b" style={{ fontSize: 11.5, letterSpacing: 1.2, color: C.muted, textTransform: 'uppercase', marginLeft: 4 }}>{title}</Txt>
+      {title ? <Txt w="b" style={{ fontSize: 11.5, letterSpacing: 1.2, color: C.muted, textTransform: 'uppercase', marginLeft: 4 }}>{title}</Txt> : null}
       <View style={[st.glass, { backgroundColor: C.cardStrong, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 22 }]}>{children}</View>
       {hint ? <Txt style={{ fontSize: 11.5, color: C.muted, marginLeft: 4, lineHeight: 16 }}>{hint}</Txt> : null}
     </View>
   );
 }
 const Sep = () => <View style={{ height: 1, backgroundColor: C.line, marginLeft: 44 }} />;
+/** Levende forhåndsvisning av utseendet – endrer seg med en gang du trykker på et tema eller en farge. */
+function ThemePreview() {
+  const row = (title, meta, done, c) => (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 16, backgroundColor: C.card, borderWidth: 1, borderColor: C.cardBorder }}>
+      <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: done ? C.accent : C.checkOff, backgroundColor: done ? C.accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+        {done ? <Icon name="check" size={11} color="#FFFFFF" stroke={3} /> : null}
+      </View>
+      <Txt w="s" style={{ flex: 1, fontSize: 13, color: done ? C.muted : C.text, textDecorationLine: done ? 'line-through' : 'none' }}>{title}</Txt>
+      {c ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: c }} /> : null}
+      <Txt style={{ fontSize: 11.5, color: C.muted }}>{meta}</Txt>
+    </View>
+  );
+  return (
+    <View style={{ marginTop: 10, marginBottom: 4, borderRadius: 22, overflow: 'hidden', backgroundColor: C.bg, padding: 14, gap: 8, borderWidth: 1, borderColor: C.line }}>
+      <View style={{ position: 'absolute', width: 180, height: 180, borderRadius: 90, right: -50, top: -70, backgroundColor: C.accent, opacity: 0.16 }} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <View>
+          <Txt w="b" style={{ fontSize: 9.5, letterSpacing: 1.2, color: C.muted }}>FORHÅNDSVISNING</Txt>
+          <Txt w="x" style={{ fontSize: 22, letterSpacing: -0.8 }}>I dag</Txt>
+        </View>
+        <View style={{ paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: C.accent, justifyContent: 'center' }}><Txt w="b" style={{ fontSize: 11.5, color: '#FFFFFF' }}>▶ 24:10</Txt></View>
+      </View>
+      {row('Svare på e-poster', '09:00 · 30 m', true, null)}
+      {row('Skrive tilbud', '09:30 · 1 t', false, HUES[0] && HUES[0].c)}
+      {row('Gå tur', '12:00 · 45 m', false, HUES[3] && HUES[3].c)}
+    </View>
+  );
+}
+
 const T = { hav: '#1D88BF', indigo: '#4F5BEA', rav: '#CF8217', salvie: '#2E9670', plomme: '#8A50D6', korall: '#E0604B', rose: '#D4457A', skifer: '#66708A' };
 
 export function SettingsSheet() {
@@ -71,9 +100,62 @@ export function SettingsSheet() {
   const set = (k, v) => { LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); A.setSetting(k, v); if (k === 'haptics') setHaptics(v); haptic('select'); };
   const work = S.end - S.start, taskTime = work - (S.lunch && S.lunchAt >= S.start && S.lunchAt < S.end ? 30 : 0);
   const acc = ACCENTS.find(x => x.key === (S.accent || 'indigo')) || ACCENTS[0];
+  const open = !!nav.sheet && nav.sheet.kind === 'settings';
+  const [page, setPage] = useState(null);
+  React.useEffect(() => { if (open) setPage(nav.sheet.id || null); }, [open]);
+  const go = k => { haptic('select'); LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); setPage(k); };
+  const back = () => go(null);
+  const pal = PALETTES.find(p => p.key === (S.palette || 'frost')) || PALETTES[0];
+  const MENU = [
+    { key: 'account', title: 'Konto og synk', icon: 'users', tint: T.indigo, sub: cs.user ? 'Synk, delte lister, booking, e-post' : 'Ikke logget inn' },
+    { key: 'work', title: 'Arbeidsdag', icon: 'clock', tint: T.rav, sub: clock(S.start) + '–' + clock(S.end) + (S.lunch ? ' · lunsj ' + clock(S.lunchAt) : ' · uten lunsj') },
+    { key: 'look', title: 'Utseende', icon: 'sun', tint: T.rose, sub: pal.name + ' · ' + acc.name + ' · ' + ({ light: 'lys', dark: 'mørk', auto: 'auto' }[S.theme || 'light']) },
+    { key: 'plan', title: 'Planlegging', icon: 'wand', tint: T.plomme, sub: [S.cal ? 'kalender' : null, S.learn !== false ? 'lærer tid' : null, (S.blocks || []).length ? (S.blocks || []).length + ' tidsblokker' : null, S.autoCarry !== false ? 'flytter ugjort' : null].filter(Boolean).join(' · ') || 'Smart-plan og regler' },
+    { key: 'focus', title: 'Fokus og alarm', icon: 'focus', tint: T.korall, sub: 'Mål ' + fmtDur(S.focusGoal || 240) + ' · ' + ({ alarm: 'alarm', sound: 'lyd', vibrate: 'vibrasjon', silent: 'stille' }[S.focusAlarm || 'alarm']) + (S.lockNotice !== false ? ' · låseskjerm' : '') },
+    { key: 'notif', title: 'Varsler', icon: 'bell', tint: T.hav, sub: [S.morning !== false ? 'morgen' : null, S.weekReview !== false ? 'uke' : null, S.evening ? 'kveld' : null, S.review ? 'avslutning' : null].filter(Boolean).join(' · ') || 'Av' },
+    { key: 'widgets', title: 'Widgeter og snarveier', icon: 'spark', tint: T.salvie, sub: 'Dag, fokus og vaner på startskjermen' },
+    { key: 'backup', title: 'Sikkerhetskopi', icon: 'inbox', tint: T.skifer, sub: 'Eksporter eller gjenopprett' },
+    { key: 'other', title: 'Lyd, vibrasjon og mer', icon: 'drop', tint: T.hav, sub: (S.sfx !== false ? 'lyder' : 'stille') + ' · ' + (S.haptics ? 'vibrasjon' : 'uten vibrasjon') },
+    { key: 'about', title: 'Om Dagplan', icon: 'note', tint: T.indigo, sub: 'Versjon og oppdateringer' }
+  ];
   return (
-    <Sheet visible={!!nav.sheet && nav.sheet.kind === 'settings'} onClose={nav.close} title="Innstillinger">
-      <Group title="Konto og synk">
+    <Sheet visible={open} onClose={() => { setPage(null); nav.close(); }} title={page ? null : 'Innstillinger'} onSwipeH={page ? dx => { if (dx > 0) back(); } : undefined}
+      header={page ? (
+        <Press onPress={back} accessibilityLabel="Tilbake til innstillinger" style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+          <Icon name="chevL" size={20} color={C.accent} />
+          <Txt w="b" style={{ fontSize: 14, color: C.accent }}>Innstillinger</Txt>
+        </Press>
+      ) : null}>
+      {page ? <Txt w="x" style={{ fontSize: 26, letterSpacing: -0.8, marginTop: -4 }}>{(MENU.find(m => m.key === page) || {}).title}</Txt> : (
+        <>
+          <Press scale={0.98} onPress={() => nav.open('account')} style={[st.glass, { backgroundColor: C.cardStrong, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 22 }]}>
+            <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
+              {cs.user ? <Txt w="x" style={{ fontSize: 18, color: C.accent }}>{(cs.user.email || '?')[0].toUpperCase()}</Txt> : <Icon name="users" size={20} color={C.accent} />}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Txt w="b" numberOfLines={1} style={{ fontSize: 15 }}>{cs.user ? cs.user.email : 'Logg inn for synk'}</Txt>
+              <Txt style={{ fontSize: 12, color: cs.error ? C.imp : C.muted }}>{cs.user ? (cs.error ? 'Synk-feil – trykk for detaljer' : 'Synket mellom telefon og PC') : 'Samme plan på telefon og PC, delte lister og booking'}</Txt>
+            </View>
+            <Icon name="chevR" size={18} color={C.muted} />
+          </Press>
+          <View style={[st.glass, { backgroundColor: C.cardStrong, borderRadius: 22, overflow: 'hidden' }]}>
+            {MENU.map((m, i) => (
+              <Press key={m.key} scale={0.99} onPress={() => go(m.key)} accessibilityLabel={m.title}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, paddingHorizontal: 14, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
+                <Tile icon={m.icon} color={m.tint} size={34} />
+                <View style={{ flex: 1 }}>
+                  <Txt w="s" style={{ fontSize: 15 }}>{m.title}</Txt>
+                  <Txt numberOfLines={1} style={{ fontSize: 12, color: C.muted, marginTop: 1 }}>{m.sub}</Txt>
+                </View>
+                <Icon name="chevR" size={17} color={C.muted} />
+              </Press>
+            ))}
+          </View>
+          <Txt style={{ fontSize: 11.5, color: C.muted, textAlign: 'center' }}>Dagplan build {CURRENT.build || 'dev'}</Txt>
+        </>
+      )}
+      {page === 'account' ? (
+      <Group>
         <Row icon="users" label={cs.user ? cs.user.email : 'Logg inn'} hint={cs.user ? (cs.error ? 'Synk-feil – trykk for detaljer' : 'Synket mellom telefon og PC') : 'Samme plan på telefon og PC, delte lister og booking-side'} onPress={() => nav.open('account')} />
         <Sep />
         <Row icon="list" label="Delte lister" hint="Handleliste, husarbeid – sammen med partneren din" onPress={() => nav.open('lists')} />
@@ -82,8 +164,10 @@ export function SettingsSheet() {
         <Sep />
         <Row icon="inbox" label="E-post til Dagplan" hint="Videresend e-post → oppgave · ukesoppsummering søndag" onPress={() => nav.open('mail')} />
       </Group>
+      ) : null}
 
-      <Group title="Arbeidsdag" hint="Dra i håndtakene. Alt planlegges på nytt med en gang.">
+      {page === 'work' ? (
+      <Group hint="Dra i håndtakene. Alt planlegges på nytt med en gang.">
         <View style={{ paddingTop: 10, paddingBottom: 6, gap: 6 }}>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
             <Txt w="x" style={{ fontSize: 26, letterSpacing: -0.8, fontVariant: ['tabular-nums'] }}>{clock(S.start)} – {clock(S.end)}</Txt>
@@ -101,8 +185,11 @@ export function SettingsSheet() {
         <Toggle icon="lunch" tint={T.rav} label="Lunsj" sub={clock(S.lunchAt) + '–' + clock(S.lunchAt + 30) + ' holdes fri'} value={S.lunch} onChange={v => set('lunch', v)} />
         {S.lunch ? <View style={{ flexDirection: 'row', gap: 6, paddingBottom: 10, paddingLeft: 44 }}>{[660, 690, 720, 750].map(m => <Chip key={m} small label={clock(m)} active={S.lunchAt === m} onPress={() => set('lunchAt', m)} />)}</View> : null}
       </Group>
+      ) : null}
 
-      <Group title="Utseende">
+      {page === 'look' ? (
+      <Group>
+        <ThemePreview S={S} />
         <View style={{ paddingVertical: 12, gap: 10 }}>
           <Txt w="s" style={{ fontSize: 14.5 }}>Fargetema</Txt>
           <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -148,8 +235,12 @@ export function SettingsSheet() {
           <Segmented small value={S.density || 'compact'} onChange={v => set('density', v)} options={[['compact', 'Minimal'], ['comfort', 'Komfort'], ['detail', 'Detaljert']]} />
         </View>
       </Group>
+      ) : null}
 
-      <Group title="Planlegging">
+      {page === 'plan' ? (
+      <Group>
+        <Toggle icon="rotate" tint={T.rav} label="Flytt ugjorte til neste dag" sub="Det du ikke rakk legges øverst neste dag – du får velge hva som skal hvor" value={S.autoCarry !== false} onChange={v => set('autoCarry', v)} />
+        <Sep />
         <Toggle icon="cal" tint={T.hav} label="Hent fra kalender" sub="Avtaler blir faste blokker i dagen" value={S.cal} onChange={v => set('cal', v)} />
         <Sep />
         <Toggle icon="rotate" tint={T.indigo} label="Rullerende dag" sub="Åpne oppgaver flyttes fram til nå" value={S.rolling} onChange={v => set('rolling', v)} />
@@ -177,8 +268,10 @@ export function SettingsSheet() {
           <Txt style={{ fontSize: 11.5, color: C.muted }}>Smart-plan legger tunge oppgaver når du er skarpest.</Txt>
         </View>
       </Group>
+      ) : null}
 
-      <Group title="Fokus og alarm">
+      {page === 'focus' ? (
+      <Group>
         <View style={{ paddingVertical: 12, gap: 8 }}>
           <Txt w="s" style={{ fontSize: 14.5 }}>Standard øktlengde</Txt>
           <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>{[['task', 'Hele oppgaven'], [25, '25 min'], [45, '45 min'], [50, '50 min'], [60, '60 min'], [90, '90 min']].map(([m, l]) => <Chip key={l} small label={l} active={(S.focusLen || 'task') === m} onPress={() => set('focusLen', m)} />)}</View>
@@ -202,12 +295,14 @@ export function SettingsSheet() {
         <Sep />
         <Toggle icon="bell" tint={T.hav} label="Påminnelse ved pause" sub="«Fortsette?» hvis fokus står på pause i 15 min" value={S.pauseNudge !== false} onChange={v => set('pauseNudge', v)} />
         <Sep />
-        <Toggle icon="timer" tint={T.indigo} label="Vis fokus på låseskjermen" sub="Et stille varsel med oppgaven og når økten er ferdig" value={S.lockNotice !== false} onChange={v => set('lockNotice', v)} />
+        <Toggle icon="timer" tint={T.indigo} label="Vis fokus på låseskjermen" sub="Nedtelling på låseskjermen og i varsellinja, med Pause og Ferdig" value={S.lockNotice !== false} onChange={v => set('lockNotice', v)} />
         <Sep />
         <Toggle icon="focus" tint={T.indigo} label="Hopp til Fokus ved start" sub="Av: fokus starter der du er og teller ned i raden" value={S.focusOpen} onChange={v => set('focusOpen', v)} />
       </Group>
+      ) : null}
 
-      <Group title="Varsler">
+      {page === 'notif' ? (
+      <Group>
         <Toggle icon="sun" tint={T.rav} label="Morgengjennomgang" sub={'Kl. ' + clock(Math.max(300, S.start - 15)) + ': sveip gjennom dagen og det som henger igjen'} value={S.morning !== false} onChange={v => set('morning', v)} />
         <Sep />
         <Toggle icon="chart" tint={T.salvie} label="Ukesgjennomgang" sub={'Søndag kl. ' + clock(S.weekReviewAt || 1080) + ': uka som gikk og veien videre'} value={S.weekReview !== false} onChange={v => set('weekReview', v)} />
@@ -224,8 +319,10 @@ export function SettingsSheet() {
         <Toggle icon="alert" tint={T.rose} label="Glemt noe?" sub="5 min etter planlagt slutt" value={S.forgot} onChange={v => set('forgot', v)} />
         <View style={{ paddingVertical: 10 }}><Btn label="Send testvarsel" kind="soft" icon="bell" onPress={testNotification} style={{ alignSelf: 'flex-start', height: 34 }} /></View>
       </Group>
+      ) : null}
 
-      <Group title="Om Dagplan">
+      {page === 'about' ? (
+      <Group>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 }}>
           <Image source={IMG.appIcon} style={{ width: 44, height: 44, borderRadius: 12 }} />
           <View style={{ flex: 1 }}>
@@ -251,8 +348,10 @@ export function SettingsSheet() {
         <Toggle icon="bell" tint={T.salvie} label="Sjekk automatisk" sub="Si fra når en ny versjon er klar" value={S.autoUpdate !== false} onChange={v => set('autoUpdate', v)} />
         {(CURRENT.notes || []).length ? <><Sep /><Row icon="spark" label="Hva er nytt i denne versjonen" last onPress={() => nav.open('whatsnew')} /></> : null}
       </Group>
+      ) : null}
 
-      <Group title="Widgeter og snarveier" hint="Hold på Dagplan-ikonet for snarveiene Ny oppgave, Start fokus og I morgen.">
+      {page === 'widgets' ? (
+      <Group hint="Hold på Dagplan-ikonet for snarveiene Ny oppgave, Start fokus og I morgen.">
         <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 12, flexWrap: 'wrap' }}>
           {[[WIDGET_NAME, 'Dagens plan'], [FOCUS_WIDGET, 'Liten fokus'], [HABITS_WIDGET, 'Vaner']].map(([w, l]) => (
             <Btn key={w} label={'Legg til «' + l + '»'} kind="soft" icon="plus" style={{ height: 36 }} onPress={async () => {
@@ -262,8 +361,10 @@ export function SettingsSheet() {
           ))}
         </View>
       </Group>
+      ) : null}
 
-      <Group title="Sikkerhetskopi" hint="Alt lagres bare på telefonen. Ta en kopi av og til – f.eks. til Google Disk – så mister du ingenting om du bytter telefon.">
+      {page === 'backup' ? (
+      <Group hint="Alt lagres bare på telefonen. Ta en kopi av og til – f.eks. til Google Disk – så mister du ingenting om du bytter telefon.">
         <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 12, flexWrap: 'wrap' }}>
           <Btn label="Lag sikkerhetskopi" kind="ink" icon="share" style={{ height: 36 }} onPress={async () => { const r = await exportBackup(state); if (r.ok) A.setSetting('lastBackup', todayKey()); else say('Fikk ikke laget kopien'); }} />
           <Btn label="Gjenopprett" kind="soft" icon="down" style={{ height: 36 }} onPress={async () => {
@@ -283,8 +384,10 @@ export function SettingsSheet() {
         ) : null}
         <Txt style={{ fontSize: 12, color: C.muted, paddingBottom: 12 }}>{S.lastBackup ? 'Siste kopi: ' + dateLabel(S.lastBackup).toLowerCase() : 'Ingen kopi tatt ennå'}</Txt>
       </Group>
+      ) : null}
 
-      <Group title="Annet">
+      {page === 'other' ? (
+      <Group>
         <Toggle icon="bell" tint={T.korall} label="Lyder" sub="Lite «tikk» når du krysser av, og en gong når fokus er ferdig" value={S.sfx !== false} onChange={v => { set('sfx', v); if (v) playSfx('tick'); }} />
         <Sep />
         <Row icon="clock" label="Tidslogg" hint="Se og rett tiden for hver dag" onPress={() => nav.open('timelog', todayKey())} />
@@ -295,6 +398,7 @@ export function SettingsSheet() {
         <Row icon="rotate" label="Last inn demodata" onPress={() => { A.resetDemo(); nav.close(); }} />
         <Row icon="trash" label="Tøm alt" color={C.imp} last onPress={() => { A.clearAll(); nav.close(); }} />
       </Group>
+      ) : null}
       <Txt style={{ fontSize: 12, color: C.muted, textAlign: 'center' }}>Dagplan · lagres bare på telefonen din</Txt>
     </Sheet>
   );

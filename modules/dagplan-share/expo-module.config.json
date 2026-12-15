@@ -1,4 +1,4 @@
 {
   "platforms": ["android"],
-  "android": { "modules": ["no.dagplan.share.DagplanShareModule"] }
+  "android": { "modules": ["no.dagplan.share.DagplanShareModule", "no.dagplan.share.DagplanLiveModule"] }
 }

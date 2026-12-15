@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { LayoutAnimation, Share, TextInput, View } from 'react-native';
 import { C, F, HUES, projHue } from '../theme';
 import Icon from '../components/Icon';
-import { Btn, Chip, Press, Segmented, Sheet, Stepper, Txt, st } from '../components/ui';
+import { Btn, Chip, DurationPicker, Press, Segmented, Sheet, Stepper, Txt, st } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { planDay } from '../logic/plan';
@@ -48,6 +48,25 @@ export function TimeLogSheet() {
         </View>
       ) : null}
 
+      {Object.keys(byTask).filter(k => k !== '_').length ? (
+        <View style={{ gap: 6 }}>
+          <Txt w="b" style={{ fontSize: 12, color: C.muted, letterSpacing: 0.8 }}>PER OPPGAVE · TRYKK FOR Å SETTE TIDEN</Txt>
+          <View style={[st.glass, { borderRadius: 20, overflow: 'hidden' }]}>
+            {Object.keys(byTask).filter(k => k !== '_' && state.tasks.some(t => t.id === k)).map((k, i) => {
+              const t = state.tasks.find(x => x.id === k);
+              return (
+                <Press key={k} onPress={() => nav.open('logTime', k)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
+                  <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colorOf(k) }} />
+                  <Txt w="b" numberOfLines={1} style={{ flex: 1, fontSize: 14 }}>{t.title}</Txt>
+                  <Txt style={{ fontSize: 12, color: C.muted }}>{fmtDur(Math.round(t.actual || 0))} av {fmtDur(t.min)}</Txt>
+                  <Icon name="chevR" size={15} color={C.muted} />
+                </Press>
+              );
+            })}
+          </View>
+          <Txt w="b" style={{ fontSize: 12, color: C.muted, letterSpacing: 0.8, marginTop: 4 }}>ALLE ØKTER</Txt>
+        </View>
+      ) : null}
       <View style={[st.glass, { borderRadius: 20, overflow: 'hidden' }]}>
         {entries.map((f, i) => {
           const open = edit && edit.at === f.at && edit.taskId === f.taskId;
@@ -60,11 +79,13 @@ export function TimeLogSheet() {
                   <Txt w="b" numberOfLines={1} style={{ fontSize: 14 }}>{title(f.taskId)}</Txt>
                   <Txt style={{ fontSize: 11.5, color: C.muted, fontVariant: ['tabular-nums'] }}>{start != null ? clock(Math.max(0, start)) + '–' + clock(end) + ' · ' : ''}{f.min < 0 ? 'Rettet ned' : KIND[f.kind] || 'Fokus'}</Txt>
                 </View>
-                <Txt w="x" style={{ fontSize: 14, color: f.min < 0 ? C.imp : C.text, fontVariant: ['tabular-nums'] }}>{f.min < 0 ? '−' + fmtDur(-f.min) : fmtDur(f.min)}</Txt>
+                <Txt w="x" style={{ fontSize: 14, color: f.min < 0 ? C.imp : C.text, fontVariant: ['tabular-nums'] }}>{Math.abs(f.min) < 1 ? (f.min < 0 ? '−' : '') + '<1 m' : f.min < 0 ? '−' + fmtDur(-f.min) : fmtDur(f.min)}</Txt>
               </Press>
               {open ? (
                 <View style={{ paddingHorizontal: 12, paddingBottom: 12, gap: 8 }}>
-                  <Stepper compact value={fmtDur(Math.abs(edit.min)) + (edit.min < 0 ? ' ned' : '')} onMinus={() => setEdit(e => Object.assign({}, e, { min: e.min - (Math.abs(e.min) <= 20 ? 1 : 5) }))} onPlus={() => setEdit(e => Object.assign({}, e, { min: e.min + (Math.abs(e.min) < 20 ? 1 : 5) }))} />
+                  {edit.min < 0 ? (
+                    <Stepper compact value={fmtDur(Math.abs(edit.min)) + ' ned'} onMinus={() => setEdit(e => Object.assign({}, e, { min: e.min - (Math.abs(e.min) <= 20 ? 1 : 5) }))} onPlus={() => setEdit(e => Object.assign({}, e, { min: Math.min(0, e.min + (Math.abs(e.min) < 20 ? 1 : 5)) }))} />
+                  ) : <DurationPicker big={34} value={edit.min} onChange={m => setEdit(e => Object.assign({}, e, { min: m }))} max={120} color={colorOf(f.taskId)} chips={[5, 10, 15, 25, 30, 45, 60, 90].map(m => ({ value: m, label: fmtDur(m) }))} />}
                   <View style={{ flexDirection: 'row', gap: 8 }}>
                     <Btn label="Lagre" icon="check" style={{ flex: 1, height: 38 }} onPress={() => anim(() => { A.logEdit(f, edit.min); setEdit(null); haptic('success'); })} />
                     <Btn label="Slett" kind="soft" icon="trash" style={{ height: 38 }} onPress={() => anim(() => { A.logDelete(f); setEdit(null); })} />
@@ -84,8 +105,7 @@ export function TimeLogSheet() {
             {dayTasks.slice(0, 12).map(t => <Chip key={t.id} small label={t.title.length > 22 ? t.title.slice(0, 21) + '…' : t.title} active={adding.taskId === t.id} onPress={() => setAdding(a => Object.assign({}, a, { taskId: t.id }))} />)}
             {!dayTasks.length ? <Txt style={{ fontSize: 12.5, color: C.muted }}>Ingen oppgaver denne dagen.</Txt> : null}
           </View>
-          <Stepper compact value={fmtDur(adding.min)} onMinus={() => setAdding(a => Object.assign({}, a, { min: Math.max(1, a.min - (a.min <= 20 ? 1 : 5)) }))} onPlus={() => setAdding(a => Object.assign({}, a, { min: a.min + (a.min < 20 ? 1 : 5) }))} />
-          <View style={{ flexDirection: 'row', gap: 6 }}>{[5, 10, 15, 30, 60].map(m => <Chip key={m} small label={fmtDur(m)} active={adding.min === m} onPress={() => setAdding(a => Object.assign({}, a, { min: m }))} />)}</View>
+          <DurationPicker big={34} value={adding.min} onChange={m => setAdding(a => Object.assign({}, a, { min: Math.max(1, m) }))} max={120} color={adding.taskId ? colorOf(adding.taskId) : C.accent} chips={[5, 10, 15, 25, 30, 45, 60, 90].map(m => ({ value: m, label: fmtDur(m) }))} />
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Btn label="Legg til" icon="plus" style={{ flex: 1, height: 38 }} onPress={() => {
               if (!adding.taskId) return;
@@ -96,7 +116,7 @@ export function TimeLogSheet() {
           </View>
         </View>
       ) : <Btn label="Legg til tid manuelt" kind="soft" icon="plus" onPress={() => setAdding({ taskId: dayTasks[0] ? dayTasks[0].id : null, min: 15 })} />}
-      <Txt style={{ fontSize: 11.5, color: C.muted, textAlign: 'center' }}>Trykk en linje for å endre eller slette. Tiden på oppgaven oppdateres samtidig.</Txt>
+      <Txt style={{ fontSize: 11.5, color: C.muted, textAlign: 'center' }}>Trykk en oppgave for å sette total tid, eller en økt for å endre eller slette den. Trykk på tallet for å skrive inn.</Txt>
     </Sheet>
   );
 }

@@ -3,7 +3,7 @@ import { Image, LayoutAnimation, PanResponder, ScrollView, Share, TextInput, Vie
 import { exportDay } from '../native/calendar';
 import { C, projHue } from '../theme';
 import Icon from '../components/Icon';
-import { Btn, Chip, Press, Sheet, st, Switch, Txt } from '../components/ui';
+import { Btn, Chip, DurationPicker, Press, Scrub, Sheet, st, Switch, Txt } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { planDay } from '../logic/plan';
@@ -354,36 +354,6 @@ export function WhatsNewSheet() {
 }
 
 /** Én verdi du drar fingeren over – grovt over hele bredden, finjuster med −/+. */
-function Scrub({ value, max, onChange, color }) {
-  const [w, setW] = React.useState(0);
-  const ref = React.useRef({ w: 0, max, cb: onChange, last: value });
-  ref.current.w = w; ref.current.max = max; ref.current.cb = onChange;
-  const snapM = m => (m < 20 ? Math.round(m) : Math.round(m / 5) * 5);
-  const at = x => snapM(Math.max(0, Math.min(1, x / Math.max(1, ref.current.w))) * ref.current.max);
-  const pan = React.useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponderCapture: () => true,
-    onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: e => { const v = at(e.nativeEvent.locationX); ref.current.x0 = e.nativeEvent.pageX - e.nativeEvent.locationX; ref.current.last = v; ref.current.cb(v); haptic('select'); },
-    onPanResponderMove: e => { const v = at(e.nativeEvent.pageX - ref.current.x0); if (v !== ref.current.last) { ref.current.last = v; ref.current.cb(v); haptic('select'); } }
-  }), []);
-  const x = w * Math.min(1, value / Math.max(1, max));
-  const ticks = []; for (let m = 0; m <= max; m += max > 240 ? 60 : max > 90 ? 30 : 15) ticks.push(m);
-  return (
-    <View>
-      <View {...pan.panHandlers} onLayout={e => setW(e.nativeEvent.layout.width)} style={{ height: 52, justifyContent: 'center' }} accessibilityRole="adjustable" accessibilityLabel={'Brukt tid ' + fmtDur(value)}>
-        <View pointerEvents="none" style={{ height: 12, borderRadius: 6, backgroundColor: C.faint, overflow: 'hidden' }}>
-          <View style={{ width: x, height: 12, backgroundColor: color }} />
-        </View>
-        {w ? <View pointerEvents="none" style={{ position: 'absolute', left: x - 16, width: 32, height: 32, borderRadius: 16, backgroundColor: C.solid, borderWidth: 4, borderColor: color, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 4 }} /> : null}
-      </View>
-      <View style={{ height: 14 }}>
-        {w ? ticks.map(m => <Txt key={m} style={{ position: 'absolute', left: (m / max) * w - 15, width: 30, textAlign: 'center', fontSize: 10.5, color: C.muted }}>{m >= 60 ? m / 60 + 't' : m}</Txt>) : null}
-      </View>
-    </View>
-  );
-}
-
 /** Brukt tid: dra/juster hvor lenge du faktisk jobbet, og fullfør. Åpnes fra oppgaver, Fokus og hurtigmenyen. */
 export function LogTimeSheet() {
   const { state, A, events } = useStore();
@@ -421,20 +391,8 @@ export function LogTimeSheet() {
         <Txt w="x" numberOfLines={2} style={{ fontSize: 20, marginTop: 2 }}>{tt.title}</Txt>
       </View>
     }>
-      <View style={{ alignItems: 'center', gap: 2 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
-          <Press onPress={() => { setVal(v => Math.max(0, v - (v <= 20 ? 1 : 5))); haptic('select'); }} accessibilityLabel="Mindre" style={[st.stepBtn, { width: 50, height: 50, borderRadius: 25 }]}><Txt w="x" style={{ fontSize: 24 }}>−</Txt></Press>
-          <Txt w="x" style={{ minWidth: 150, textAlign: 'center', fontSize: 44, letterSpacing: -1.5, fontVariant: ['tabular-nums'] }}>{val ? fmtDur(val) : '0 m'}</Txt>
-          <Press onPress={() => { setVal(v => v + (v < 20 ? 1 : 5)); haptic('select'); }} accessibilityLabel="Mer" style={[st.stepBtn, { width: 50, height: 50, borderRadius: 25 }]}><Txt w="x" style={{ fontSize: 24 }}>+</Txt></Press>
-        </View>
-        <Txt w="b" style={{ fontSize: 12.5, color: Math.abs(diff) < 5 ? C.muted : diff > 0 ? C.imp : C.okText }}>
-          {Math.abs(diff) < 5 ? 'Omtrent som planlagt (' + fmtDur(tt.min) + ')' : fmtDur(Math.abs(diff)) + (diff > 0 ? ' mer' : ' mindre') + ' enn planlagt (' + fmtDur(tt.min) + ')'}
-        </Txt>
-      </View>
-      <Scrub value={val} max={max} onChange={setVal} color={pc} />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-        {chips.map(([m, l]) => <Chip key={l} small label={l} active={val === m} onPress={() => { setVal(m); haptic('select'); }} />)}
-      </ScrollView>
+      <DurationPicker value={val} onChange={setVal} max={max} color={pc} chips={chips.map(([m, l]) => ({ value: m, label: l }))}
+        sub={{ text: Math.abs(diff) < 5 ? 'Omtrent som planlagt (' + fmtDur(tt.min) + ')' : fmtDur(Math.abs(diff)) + (diff > 0 ? ' mer' : ' mindre') + ' enn planlagt (' + fmtDur(tt.min) + ')', color: Math.abs(diff) < 5 ? C.muted : diff > 0 ? C.imp : C.okText }} />
       {fromFocus ? <Txt style={{ fontSize: 12, color: C.muted }}>Fokus på oppgaven stoppes – tiden du velger her er det som lagres.</Txt> : null}
       {next && !tt.done ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>

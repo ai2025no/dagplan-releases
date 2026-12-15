@@ -1,0 +1,74 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { PanResponder, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
+import { C } from '../theme';
+import { haptic } from '../native/haptics';
+
+/**
+ * Fokus-ringen. Den fargede buen viser hvor mye av økten som er brukt, og knotten i enden kan dras
+ * rundt ringen for å sette brukt tid direkte (f.eks. «jeg har egentlig jobbet 40 min»).
+ * Bare berøring nær selve ringen fanges, så trykk i midten virker som før.
+ */
+export default function FocusRing({ size, stroke = 12, pct, color, total, onDrag, onDragEnd, children, track, fill }) {
+  const R = (size - stroke) / 2 - 8;
+  const CIRC = 2 * Math.PI * R;
+  const [drag, setDrag] = useState(null);
+  const ref = useRef({});
+  ref.current.total = total; ref.current.onDrag = onDrag; ref.current.onDragEnd = onDragEnd; ref.current.pct = pct;
+
+  const pan = useMemo(() => {
+    const fracAt = (x, y) => {
+      const dx = x - size / 2, dy = y - size / 2;
+      let a = Math.atan2(dx, -dy); // 0 = toppen, med klokka
+      if (a < 0) a += 2 * Math.PI;
+      return a / (2 * Math.PI);
+    };
+    const nearRing = (x, y) => {
+      const d = Math.hypot(x - size / 2, y - size / 2);
+      return d > R - 46 && d < R + 40;
+    };
+    const step = () => { const t = ref.current.total || 1; return t > 7200 ? 300 : 60; }; // hele minutter (5 min for lange økter)
+    const apply = (x, y, first) => {
+      let fr = fracAt(x, y);
+      const last = ref.current.last;
+      // Ikke la knotten hoppe over toppen (fra fullt til tomt eller omvendt)
+      if (!first && last != null) {
+        if (last > 0.8 && fr < 0.2) fr = 1;
+        else if (last < 0.2 && fr > 0.8) fr = 0;
+      }
+      const t = ref.current.total || 1, s = step();
+      const sec = Math.max(0, Math.min(t, Math.round((fr * t) / s) * s));
+      const p = sec / t;
+      if (ref.current.sec !== sec) { ref.current.sec = sec; haptic('select'); ref.current.onDrag && ref.current.onDrag(sec); }
+      ref.current.last = p;
+      setDrag(p);
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: e => !!ref.current.onDragEnd && nearRing(e.nativeEvent.locationX, e.nativeEvent.locationY),
+      onStartShouldSetPanResponderCapture: e => !!ref.current.onDragEnd && nearRing(e.nativeEvent.locationX, e.nativeEvent.locationY),
+      onMoveShouldSetPanResponderCapture: () => false,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: e => { ref.current.last = ref.current.pct; ref.current.sec = null; apply(e.nativeEvent.locationX, e.nativeEvent.locationY, false); haptic('light'); },
+      onPanResponderMove: e => apply(e.nativeEvent.locationX, e.nativeEvent.locationY, false),
+      onPanResponderRelease: () => { const s = ref.current.sec; setDrag(null); if (s != null && ref.current.onDragEnd) ref.current.onDragEnd(s); haptic('medium'); },
+      onPanResponderTerminate: () => setDrag(null)
+    });
+  }, [size]);
+
+  const p = drag != null ? drag : Math.max(0, Math.min(1, pct || 0));
+  const ang = p * 2 * Math.PI;
+  const kx = size / 2 + R * Math.sin(ang), ky = size / 2 - R * Math.cos(ang);
+  const knob = onDragEnd ? (drag != null ? 17 : 12) : 0;
+  return (
+    <View {...pan.panHandlers} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Svg width={size} height={size} style={{ position: 'absolute' }}>
+        <Circle cx={size / 2} cy={size / 2} r={R} stroke={track || C.ghost} strokeWidth={stroke} fill={fill || C.glassLo} />
+        <Circle cx={size / 2} cy={size / 2} r={R} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round"
+          strokeDasharray={CIRC + ' ' + CIRC} strokeDashoffset={CIRC * (1 - p)} transform={'rotate(-90 ' + size / 2 + ' ' + size / 2 + ')'} />
+        {knob ? <Circle cx={kx} cy={ky} r={knob + (drag != null ? 6 : 4)} fill={color} opacity={drag != null ? 0.22 : 0.16} /> : null}
+        {knob ? <Circle cx={kx} cy={ky} r={knob} fill="#FFFFFF" stroke={color} strokeWidth={4} /> : null}
+      </Svg>
+      {children}
+    </View>
+  );
+}

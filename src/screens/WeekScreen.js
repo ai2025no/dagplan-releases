@@ -5,7 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, TAB_H, projHue } from '../theme';
 import Icon from '../components/Icon';
 import Composer from '../components/Composer';
-import WeekTimeline from '../components/WeekTimeline';
+import WeekOverview from '../components/WeekOverview';
+import InboxList from '../components/InboxList';
 import { Bar, Btn, FadeIn, Glass, Label, Press, Segmented, st, Txt } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
@@ -17,7 +18,7 @@ import { haptic } from '../native/haptics';
 const SEG = [['week', 'Uke'], ['inbox', 'Innboks'], ['wait', 'Venter'], ['projects', 'Prosjekter']];
 
 export default function WeekScreen() {
-  const { state, A, events } = useStore();
+  const { state, A, events, say } = useStore();
   const nav = useNav();
   const insets = useSafeAreaInsets();
   const [seg, setSeg] = useState('week');
@@ -98,7 +99,7 @@ export default function WeekScreen() {
       <ScrollView style={{ flex: 1, marginTop: 14 }} scrollEnabled={!drag} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 20, gap: 10 }} keyboardShouldPersistTaps="handled">
         {seg === 'week' ? (
           <>
-            <Segmented small value={view} onChange={v => { anim(); A.setSetting('weekView', v); haptic('select'); }} options={[['cards', 'Kort', 'list'], ['timeline', 'Tidslinje', 'cal']]} />
+            <Segmented small value={view} onChange={v => { anim(); A.setSetting('weekView', v); haptic('select'); }} options={[['cards', 'Kort', 'list'], ['overview', 'Oversikt', 'chart']]} />
             {inbox.length ? (
               <Glass style={{ padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 <View style={{ width: 34, height: 34, borderRadius: 12, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' }}><Icon name="wand" size={17} color="#FFFFFF" stroke={2.1} /></View>
@@ -109,10 +110,10 @@ export default function WeekScreen() {
                 <Btn label="Fordel" onPress={() => { anim(); A.distribute(); }} style={{ height: 34 }} />
               </Glass>
             ) : null}
-            {view === 'timeline' ? (
+            {view !== 'cards' ? (
               <FadeIn>
-                <WeekTimeline days={days} plans={plans} state={state} dragId={drag ? drag.id : null} nowMin={plans[0].now}
-                  onTask={id => nav.open('task', id)} onLong={(t, k) => startDrag(t, k)} onDay={k => { haptic('select'); nav.setDate(k); nav.setTab('day'); }} />
+                <WeekOverview days={days} plans={plans} state={state} onTask={id => nav.open('task', id)} onLong={(t, k) => startDrag(t, k)}
+                  onOpenDay={k => { haptic('select'); nav.setDate(k); nav.setTab('day'); }} />
               </FadeIn>
             ) : days.map((k, i) => {
               const P = plans[i], over = P.free < 0, sel = target === k;
@@ -156,27 +157,13 @@ export default function WeekScreen() {
         ) : null}
 
         {seg === 'inbox' ? (
-          inbox.length ? inbox.map((t, i) => (
-            <FadeIn key={t.id} delay={i * 30}>
-              <Glass style={{ padding: 14, gap: 10 }}>
-                <Press scale={0.99} onPress={() => nav.open('task', t.id)} onLongPress={() => startDrag(t, 'inbox')} delayLongPress={280} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <View style={{ flex: 1 }}>
-                    <Txt w="b" style={{ fontSize: 15 }}>{t.title}</Txt>
-                    <Txt style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>{fmtDur(t.min)}{t.project ? ' · #' + t.project : ''}{t.imp ? ' · viktig' : ''}</Txt>
-                  </View>
-                  <Icon name="chevR" size={18} color={C.muted} />
-                </Press>
-                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                  <Btn label="I dag" kind="soft" onPress={() => { anim(); A.moveTask(t.id, todayKey()); }} style={{ height: 32 }} />
-                  <Btn label="I morgen" kind="soft" onPress={() => { anim(); A.moveTask(t.id, addDays(todayKey(), 1)); }} style={{ height: 32 }} />
-                  <Btn label="Neste ledige dag" kind="soft" onPress={() => {
-                    const k = days.slice(1).find((d, i) => plans[i + 1].free >= t.min) || days[1];
-                    anim(); A.moveTask(t.id, k);
-                  }} style={{ height: 32 }} />
-                </View>
-              </Glass>
-            </FadeIn>
-          )) : (
+          inbox.length ? (
+            <>
+              <Txt style={{ fontSize: 12.5, color: C.muted, lineHeight: 18, paddingHorizontal: 4 }}>Oppgaver uten dag. Gi dem en dag med ett trykk, eller hold og dra til en dag. Du finner også innboksen fra knappen på Dag.</Txt>
+              <InboxList state={state} A={A} nav={nav} tasks={inbox} say={say} onLongPress={t => startDrag(t, 'inbox')}
+                nextFree={t => days.slice(1).find((d, n) => plans[n + 1].free >= t.min) || days[1]} />
+            </>
+          ) : (
             <Glass style={{ padding: 28, alignItems: 'center', gap: 8 }}>
               <Image source={IMG.ill.inboxEmpty} style={{ width: 150, height: 150 }} resizeMode="contain" />
               <Txt w="x" style={{ fontSize: 16 }}>Innboksen er tom</Txt>

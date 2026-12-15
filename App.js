@@ -20,12 +20,15 @@ import { FocusDoneSheet, LogTimeSheet, QuickSheet, UpdateSheet, ViewSheet, Whats
 import { MorningSheet, WeekReviewSheet } from './src/sheets/ReviewSheets';
 import { BlocksSheet, MonthReportSheet, TimeLogSheet } from './src/sheets/TimeSheets';
 import { AccountSheet, BookingSheet, ListsSheet, MailSheet } from './src/sheets/CloudSheets';
+import { InboxSheet, PickSheet } from './src/sheets/PickSheets';
 import { useCloud } from './src/native/useCloud';
 import { getInitialShare, onShare } from './modules/dagplan-share';
+import { hideLive, liveAvailable, showLive } from './modules/dagplan-share/live';
+import { fmtClock as mmssApp } from './src/logic/focus';
 import { CURRENT, checkUpdate, fetchOta } from './src/native/update';
 import { pauseSound, playSfx, playSound, setVolume } from './src/native/sound';
 import { cancelNudge, hideOngoing, scheduleNudge, showOngoing } from './src/native/notify';
-import { C, applyAccent, applyTheme, paletteOf } from './src/theme';
+import { C, applyAccent, applyTheme, paletteOf, projHue } from './src/theme';
 import { syncStyles } from './src/components/ui';
 import Onboarding from './src/screens/Onboarding';
 import Celebrate from './src/components/Celebrate';
@@ -35,7 +38,7 @@ import { initNotifications, onNotificationOpen, rescheduleAll } from './src/nati
 import { loadEvents } from './src/native/calendar';
 import { updateWidget } from './src/widget/update';
 import { setHaptics } from './src/native/haptics';
-import { addDays, clock, todayKey } from './src/logic/dates';
+import { addDays, clock, fmtDur, todayKey } from './src/logic/dates';
 
 try { SplashScreen.preventAutoHideAsync(); } catch (e) {}
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -79,6 +82,15 @@ function Shell() {
     return () => { clearTimeout(tm); sub.remove(); };
   }, [state && state.onboarded]);
 
+  // Ny dag: ugjorte oppgaver fra tidligere flyttes til i dag, øverst
+  useEffect(() => {
+    if (!state || !state.onboarded) return undefined;
+    A.autoCarry();
+    const sub = AppState.addEventListener('change', x => { if (x === 'active') A.autoCarry(); });
+    const iv = setInterval(() => A.autoCarry(), 60000);
+    return () => { sub.remove(); clearInterval(iv); };
+  }, [state && state.onboarded]);
+
   // Synk med skyen (bare når du er logget inn)
   useCloud(state, events, A);
 
@@ -94,10 +106,12 @@ function Shell() {
   useEffect(() => {
     if (!state || !state.onboarded) return;
     const handle = url => {
-      const m = String(url || '').match(/^dagplan:\/\/([a-z]+)/i);
+      const m = String(url || '').match(/^dagplan:\/\/([a-z]+)(?:\/([a-z]+))?/i);
       if (!m) return;
-      const n = navRef0.current, what = m[1].toLowerCase();
+      const n = navRef0.current, what = m[1].toLowerCase(), sub = (m[2] || '').toLowerCase();
       if (what === 'new') n.newTask();
+      else if (what === 'focus' && sub === 'toggle') { A.focusToggle(); n.close(); n.setTab('focus'); }
+      else if (what === 'focus' && sub === 'done') { A.focusCompleteTask(null, false); n.close(); n.setTab('focus'); }
       else if (what === 'focus') { n.close(); n.setTab('focus'); }
       else if (what === 'tomorrow') { n.close(); n.setDate(addDays(todayKey(), 1)); n.setTab('day'); }
       else if (what === 'week') { n.close(); n.setTab('week'); }
@@ -106,6 +120,7 @@ function Shell() {
       else if (what === 'booking') n.open('booking');
       else if (what === 'account') n.open('account');
       else if (what === 'mail') n.open('mail');
+      else if (what === 'inbox') n.open('inbox');
     };
     Linking.getInitialURL().then(handle).catch(() => {});
     const sub = Linking.addEventListener('url', e => handle(e && e.url));
@@ -126,10 +141,19 @@ function Shell() {
     if (!fx) return;
     const S0 = state.settings;
     const tk = fx.taskId ? state.tasks.find(t => t.id === fx.taskId) : null;
-    if (fx.running && S0.lockNotice !== false) {
-      const end = new Date(fx.endAt);
-      showOngoing((fx.mode === 'break' ? '☕ Pause' : '● ' + (tk ? tk.title : 'Fokus')), 'Ferdig ' + clock(end.getHours() * 60 + end.getMinutes()) + ' · trykk for å åpne');
-    } else hideOngoing();
+    const started = fx.remain < fx.len * 60 || fx.running;
+    if (S0.lockNotice !== false && (fx.running || (started && fx.mode === 'focus' && tk && fx.remain > 0))) {
+      const remain = fx.running ? Math.max(0, Math.round((fx.endAt - Date.now()) / 1000)) : fx.remain;
+      const end = new Date(Date.now() + remain * 1000);
+      const title = fx.mode === 'break' ? 'Pause' : (tk ? tk.title : 'Fokus');
+      const body = fx.running ? 'Ferdig ' + clock(end.getHours() * 60 + end.getMinutes()) + ' · ' + fmtDur(fx.len) + ' økt' : 'På pause · ' + mmssApp(remain) + ' igjen';
+      const col = tk && tk.project ? projHue(state, tk.project).c : '#5E69EC';
+      if (liveAvailable) {
+        hideOngoing();
+        showLive({ title, body, running: !!fx.running, endAt: fx.running ? fx.endAt : 0, total: fx.len * 60, done: fx.len * 60 - remain, short: Math.ceil(remain / 60) + ' min', color: col });
+      } else if (fx.running) showOngoing('● ' + title, body + ' · trykk for å åpne');
+      else hideOngoing();
+    } else { hideOngoing(); hideLive(); }
     if (!fx.running && tk && fx.mode === 'focus' && fx.remain < fx.len * 60 && S0.pauseNudge !== false) scheduleNudge(tk.title, 15);
     else cancelNudge();
   }, [fkey]);
@@ -209,7 +233,7 @@ function Shell() {
     <View style={{ flex: 1 }} {...swipe.panHandlers}>
       {paletteOf(state.settings.palette).img ? <Background name={(state.settings.bgMode || 'auto') === 'auto' ? bgFor(nav.tab) : state.settings.bgMode} /> : <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.bg }} />}
       <StatusBar style={C.dark ? 'light' : 'dark'} />
-      <Animated.View style={{ flex: 1, opacity: a, transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [nav.dir * 22, 0] }) }] }}>
+      <Animated.View style={{ flex: 1, width: '100%', maxWidth: nav.tab === 'day' ? 1180 : 760, alignSelf: 'center', opacity: a, transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [nav.dir * 22, 0] }) }] }}>
         <Screen />
       </Animated.View>
       <TabBar />
@@ -235,6 +259,8 @@ function Shell() {
       <ListsSheet />
       <BookingSheet />
       <MailSheet />
+      <InboxSheet />
+      <PickSheet />
       <Celebrate />
     </View>
   );

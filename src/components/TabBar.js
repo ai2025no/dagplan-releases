@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from '../theme';
 import Icon from './Icon';
@@ -44,13 +44,14 @@ export default function TabBar() {
   const nav = useNav();
   const { A } = useStore();
   const insets = useSafeAreaInsets();
+  const { width: winW } = useWindowDimensions();
   const [w, setW] = useState(0);
   const idx = TABS.indexOf(nav.tab);
   const x = useRef(new Animated.Value(0)).current;
   useEffect(() => { Animated.spring(x, { toValue: idx, useNativeDriver: true, damping: 15, stiffness: 170, mass: 0.8 }).start(); }, [idx]);
   const tw = w / TABS.length;
   return (
-    <View style={[s.wrap, { bottom: Math.max(insets.bottom, 10) + 6 }]} pointerEvents="box-none">
+    <View style={[s.wrap, { bottom: Math.max(insets.bottom, 10) + 6, left: Math.max(16, (winW - 600) / 2), right: Math.max(16, (winW - 600) / 2) }]} pointerEvents="box-none">
       <View style={s.bar} onLayout={e => setW(e.nativeEvent.layout.width - 12)}>
         {w > 0 ? <Animated.View style={[s.pill, { width: tw, transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, tw] }) }] }]} /> : null}
         {TABS.map((t, i) => {

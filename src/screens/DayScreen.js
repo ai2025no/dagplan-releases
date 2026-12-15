@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Animated, Dimensions, Image, LayoutAnimation, ScrollView, View } from 'react-native';
+import { Animated, Dimensions, Image, LayoutAnimation, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, TAB_H, projHue } from '../theme';
 import Icon from '../components/Icon';
@@ -16,6 +16,7 @@ import { addDays, clock, dateLabel, dayTitle, fmtDur, fromKey, LET, monIdx, toda
 import { haptic } from '../native/haptics';
 import { IMG } from '../assets';
 import { ossToggle, useCloudStatus } from '../native/useCloud';
+import InboxList from '../components/InboxList';
 
 const EASE = { duration: 260, create: { type: 'easeInEaseOut', property: 'opacity' }, update: { type: 'spring', springDamping: 0.82 }, delete: { type: 'easeInEaseOut', property: 'opacity' } };
 
@@ -23,6 +24,8 @@ export default function DayScreen() {
   const { state, A, events, say } = useStore();
   const nav = useNav();
   const cloud = useCloudStatus();
+  const { width: winW } = useWindowDimensions();
+  const wide = winW >= 760;
   const insets = useSafeAreaInsets();
   const key = nav.date;
   const S = state.settings;
@@ -37,6 +40,18 @@ export default function DayScreen() {
   }, [P, S.hideDone, S.tasksOnly]);
   const [open, setOpen] = useState(null);
   const [showBanners, setShowBanners] = useState(false);
+  const clean = !!state.settings.cleanDay;
+  const lastTitleTap = useRef(0);
+  const titleTap = () => {
+    const t = Date.now();
+    if (t - lastTitleTap.current < 320) {
+      lastTitleTap.current = 0; haptic('medium');
+      LayoutAnimation.configureNext(EASE);
+      A.setSetting('cleanDay', !clean);
+      if (!clean && !state.settings.cleanHint) { A.setSetting('cleanHint', true); say('Ren visning – dobbelttrykk på «' + dayTitle(key) + '» for å få alt tilbake'); }
+    } else lastTitleTap.current = t;
+  };
+  const inboxN = state.tasks.filter(t => !t.date && !t.done && !t.repeat && !t.someday).length;
   const tpl = r => (r.tplId ? state.tasks.find(t => t.id === r.tplId) : null);
   const remindOf = r => { const src = r.remind != null ? r : tpl(r); return src && src.remind != null ? { min: src.remind, alarm: !!src.alarm } : null; };
 
@@ -143,8 +158,14 @@ export default function DayScreen() {
     banners.push({ k: 'morning', img: IMG.ill.planned, title: 'God morgen – gå gjennom dagen', body: P.placed.filter(t => !t.done).length + ' oppgaver i dag' + (late.length ? ' og ' + late.length + ' som henger igjen fra tidligere' : '') + '. Sveip: gjør i dag eller flytt.',
       btns: [['Start gjennomgang', () => nav.open('morning'), 'ink'], ['Ikke i dag', () => anim(() => A.setSetting('morningDone', today)), 'ghost']] });
   } else if (late.length) {
-    banners.push({ k: 'late', icon: 'rotate', tone: '#CF8217', title: late.length + (late.length === 1 ? ' oppgave henger' : ' oppgaver henger') + ' igjen fra tidligere', body: late.slice(0, 2).map(t => t.title).join(', ') + (late.length > 2 ? ' m.fl.' : '') + '.',
-      btns: [['Hent til i dag', () => anim(() => A.moveMany(late.map(t => t.id), today)), 'ink'], ['Gå gjennom', () => nav.open('morning'), 'ghost'], ['Til innboksen', () => anim(() => A.moveMany(late.map(t => t.id), null)), 'ghost']] });
+    banners.push({ k: 'late', icon: 'rotate', tone: '#CF8217', pick: 'late', title: late.length + (late.length === 1 ? ' oppgave henger' : ' oppgaver henger') + ' igjen fra tidligere', body: late.slice(0, 2).map(t => t.title).join(', ') + (late.length > 2 ? ' m.fl.' : '') + '.',
+      btns: [['Velg hvilke', () => nav.open('pick', 'late'), 'ink'], ['Hent alle øverst i dag', () => anim(() => A.moveMany(late.map(t => t.id), today, 'øverst i dag', true)), 'ghost'], ['Til innboksen', () => anim(() => A.moveMany(late.map(t => t.id), null)), 'ghost']] });
+  }
+  const cn = state.carryNote;
+  if (P.isToday && cn && cn.date === today) {
+    const ct = state.tasks.filter(t => cn.ids.indexOf(t.id) >= 0 && !t.done && t.date === today);
+    if (ct.length) banners.unshift({ k: 'carried', icon: 'rotate', tone: '#CF8217', title: ct.length + (ct.length === 1 ? ' ugjort oppgave' : ' ugjorte oppgaver') + ' fra tidligere ligger øverst', body: ct.slice(0, 3).map(t => t.title).join(', ') + (ct.length > 3 ? ' m.fl.' : '') + '. Velg hvilke som skal tas i dag, og flytt resten.',
+      btns: [['Se og velg', () => nav.open('pick', 'carried'), 'ink'], ['Greit', () => anim(() => A.clearCarryNote()), 'ghost']] });
   }
   if (P.isToday && S.weekReview !== false && S.weekReviewDone !== reviewWeek(today) && ((dowT === 0 && P.now >= (S.weekReviewAt || 1080)) || (dowT === 1 && P.now < 720))) {
     banners.push({ k: 'week', img: IMG.ill.streak, title: 'Tid for ukesgjennomgang', body: 'Se hva du fikk gjort, fokustid og vaner – og flytt resten videre.',
@@ -190,12 +211,12 @@ export default function DayScreen() {
     const ov = P.over;
     const newEnd = Math.ceil(P.end / 15) * 15;
     banners.push({ k: 'full', icon: 'alert', tone: C.imp, title: 'Dagen er ' + fmtDur(Math.max(15, P.end - P.D.e)) + ' for full', body: ov.slice(0, 2).map(t => t.title).join(' og ') + (ov.length > 2 ? ' m.fl.' : '') + ' havner etter ' + clock(P.D.e) + '.',
-      btns: [['Flytt ' + ov.length + ' til ' + (key === today ? 'i morgen' : 'neste dag'), () => anim(() => { ov.forEach(t => A.patch(t.id, { date: addDays(key, 1), at: null, order: Date.now() })); say(ov.length + ' oppgaver flyttet til ' + (key === today ? 'i morgen' : 'neste dag'), true); }), 'ink'], ['Til innboksen', () => { ov.forEach(t => A.patch(t.id, { date: null, at: null })); say(ov.length + ' oppgaver til innboksen'); }, 'ghost'], ['Jobb til ' + clock(newEnd), () => anim(() => A.setDay(key, { e: newEnd })), 'ghost']] });
+      btns: [['Velg hvilke', () => nav.open('pick', 'over:' + key), 'ink'], ['Flytt ' + ov.length + ' til ' + (key === today ? 'i morgen' : 'neste dag'), () => anim(() => { ov.forEach(t => A.patch(t.id, { date: addDays(key, 1), at: null, order: Date.now() })); say(ov.length + ' oppgaver flyttet til ' + (key === today ? 'i morgen' : 'neste dag'), true); }), 'ghost'], ['Til innboksen', () => { ov.forEach(t => A.patch(t.id, { date: null, at: null })); say(ov.length + ' oppgaver til innboksen'); }, 'ghost'], ['Jobb til ' + clock(newEnd), () => anim(() => A.setDay(key, { e: newEnd })), 'ghost']] });
   }
   if (P.isToday && S.review && P.now >= S.reviewAt - 30 && P.placed.some(t => !t.done) && !banners.some(b => b.k === 'done')) {
     banners.push({ k: 'review', img: IMG.ill.review, title: 'Tid for dagsavslutning', body: 'Se hva du rakk, logg tid og flytt resten videre med ett trykk.', btns: [['Avslutt dagen', () => nav.open('review'), 'ink']] });
   }
-  const bannerList = density === 'detail' || showBanners ? banners : [];
+  const bannerList = clean ? [] : density === 'detail' || showBanners ? banners : [];
   // Ledig tid i dag eller senere? Foreslå oppgaver fra innboksen som får plass (viktige først).
   const ossToday = (cloud.oss || []).filter(i => i.date === key && i.created_by !== cloud.me).sort((a, b) => (a.at == null ? 9999 : a.at) - (b.at == null ? 9999 : b.at));
   const suggest = !S.noSuggest && key >= today && P.free >= 15
@@ -204,23 +225,30 @@ export default function DayScreen() {
   const bottomPad = Math.max(insets.bottom, 10) + TAB_H + 16;
   const slim = density === 'compact';
 
-  return (
+  const main = (
     <View style={{ flex: 1, paddingTop: insets.top + 8, paddingBottom: bottomPad }}>
       <View style={{ paddingHorizontal: 20, gap: 10 }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-          <FadeIn key={key} from={8}>
-            <Label>{dateLabel(key)}</Label>
-            <Txt w="x" style={{ fontSize: 30, letterSpacing: -1, marginTop: 3 }}>{dayTitle(key)}</Txt>
-          </FadeIn>
-          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 2 }}>
+          <Press scale={0.99} onPress={titleTap} accessibilityLabel="Dobbelttrykk for ren visning" style={{ flex: 1 }}>
+            <FadeIn key={key} from={8}>
+              <Label>{dateLabel(key)}</Label>
+              <Txt w="x" style={{ fontSize: clean ? 36 : 30, letterSpacing: -1, marginTop: 3 }}>{dayTitle(key)}</Txt>
+              {clean ? <Txt style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{P.placed.length ? (P.placed.length - P.doneN) + ' igjen · ferdig ' + clock(P.end) + (over ? ' · ' + fmtDur(-P.free) + ' for mye' : '') : 'Ingenting planlagt'}</Txt> : null}
+            </FadeIn>
+          </Press>
+          {clean ? null : <View style={{ flexDirection: 'row', gap: 8, marginBottom: 2 }}>
+            <Press onPress={() => { haptic('light'); nav.open('inbox'); }} accessibilityLabel={'Innboks, ' + inboxN + ' oppgaver'} style={[st.chipBg, { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }]}>
+              <Icon name="inbox" size={19} color={C.text} stroke={2} />
+              {inboxN ? <View style={{ position: 'absolute', top: -2, right: -2, minWidth: 19, height: 19, borderRadius: 10, paddingHorizontal: 5, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' }}><Txt w="x" style={{ fontSize: 10.5, color: '#FFFFFF' }}>{inboxN > 99 ? '99+' : inboxN}</Txt></View> : null}
+            </Press>
             <Press onPress={plan} accessibilityLabel={smart ? 'Slå av smart-plan' : 'Planlegg dagen'} style={[{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }, smart ? { backgroundColor: C.accent, shadowColor: C.accent, shadowOpacity: 0.4, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 6 } : st.chipBg]}>
               <Icon name="wand" size={19} color={smart ? '#FFFFFF' : C.accent} stroke={2.2} />
             </Press>
             <IconBtn name="list" label="Visning" onPress={() => nav.open('view')} />
             <IconBtn name="settings" label="Innstillinger" onPress={() => nav.open('settings')} />
-          </View>
+          </View>}
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+        {clean ? null : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
           {strip.map(k => {
             const on = k === key, d = fromKey(k);
             return (
@@ -232,8 +260,8 @@ export default function DayScreen() {
               </Press>
             );
           })}
-        </ScrollView>
-        {P.placed.length ? (
+        </ScrollView>}
+        {P.placed.length && !clean ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Ring size={34} stroke={4} pct={P.placed.length ? P.doneN / P.placed.length : 0} color={P.doneN === P.placed.length ? '#2E9670' : C.accent}>
               <Txt w="x" style={{ fontSize: 10.5 }}>{P.doneN}</Txt>
@@ -249,7 +277,7 @@ export default function DayScreen() {
         ) : null}
       </View>
 
-      {density === 'detail' ? (
+      {density === 'detail' && !clean ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 10 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
           <Chip icon="cal" label={S.cal ? (events.filter(e => e.date === key).length + ' avtaler') : 'Kalender av'} onPress={() => nav.open('settings')} />
           {P.isToday ? <Chip icon="flag" label="Avslutt dagen" onPress={() => nav.open('review')} /> : null}
@@ -260,7 +288,7 @@ export default function DayScreen() {
 
       <ScrollView style={{ flex: 1, marginTop: 8 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 20 }}
         scrollEnabled={!drag} onScroll={e => { scrollY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} keyboardShouldPersistTaps="handled">
-        {banners.length && density !== 'detail' ? (
+        {banners.length && density !== 'detail' && !clean ? (
           <Press scale={0.98} onPress={() => anim(() => setShowBanners(v => !v))} accessibilityLabel="Vis varsler"
             style={[st.chipBg, { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 18, marginBottom: 10 }]}>
             {banners[0].img ? <Image source={banners[0].img} style={{ width: 26, height: 26 }} /> : <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: banners[0].tone, alignItems: 'center', justifyContent: 'center' }}><Icon name={banners[0].icon} size={12} color="#FFFFFF" stroke={2.4} /></View>}
@@ -463,11 +491,28 @@ export default function DayScreen() {
             );
           })}
         </View>
-      ) : (
+      ) : clean ? null : (
         <Composer dateKey={key} focusTick={nav.compose} placeholder="Ny oppgave … f.eks. Tilbud 2T"
           onSubmit={txt => { LayoutAnimation.configureNext(EASE); A.addFromText(txt, { date: key }); }}
           onMic={() => say('Trykk mikrofonen på tastaturet og si f.eks. «Ring Per i morgen klokka 14, et kvarter»')} />
       )}
+    </View>
+  );
+  if (!wide) return main;
+  // Brettet ut (Fold) / nettbrett: dagen til venstre, innboks og Oss i et sidepanel til høyre
+  const inboxTasks = state.tasks.filter(t => !t.date && !t.done && !t.repeat && !t.someday).sort((a, b) => (b.imp ? 1 : 0) - (a.imp ? 1 : 0));
+  return (
+    <View style={{ flex: 1, flexDirection: 'row', gap: 4 }}>
+      <View style={{ flex: 1 }}>{main}</View>
+      <View style={{ width: Math.min(400, winW * 0.38), paddingTop: insets.top + 8, paddingBottom: bottomPad, paddingRight: 16 }}>
+        <ScrollView contentContainerStyle={{ gap: 10, paddingBottom: 20 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6 }}>
+            <Txt w="x" style={{ flex: 1, fontSize: 22, letterSpacing: -0.6 }}>Innboks</Txt>
+            {inboxTasks.length > 1 ? <Chip small icon="spark" label="Fordel" onPress={() => { LayoutAnimation.configureNext(EASE); A.spread(inboxTasks.map(t => t.id), addDays(today, 1)); }} /> : null}
+          </View>
+          <InboxList state={state} A={A} nav={nav} tasks={inboxTasks} say={say} />
+        </ScrollView>
+      </View>
     </View>
   );
 }
