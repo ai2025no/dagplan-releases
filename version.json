@@ -1,14 +1,20 @@
 {
-  "build": 23,
+  "build": 24,
   "date": "2026-12-15",
-  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk?v=23",
-  "runtime": "racf2b8b6777b",
+  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk?v=24",
+  "runtime": "rd8c1bcfa73f4",
   "ota": false,
   "notes": [
-    "Appen hang på oppstartsbildet hvis du hadde to eller flere vaner – rettet",
-    "Krasjer noe, vises feilen med «Prøv igjen» og «Del feilen» i stedet for evig oppstartsbilde",
-    "Synk, delte lister, Oss, booking-side, e-post til oppgaver og ukesoppsummering (krever innlogging)",
-    "Del tekst og lenker til Dagplan fra andre apper",
-    "Brukt tid, tidslogg, frister, tidsblokker, fakturerbar tid og månedsrapport"
+    "Dra i fokus-ringen for å sette hvor mye tid du har brukt",
+    "Dobbelttrykk på klokka i Fokus for fullskjerm uten knapper",
+    "Nedtelling på låseskjermen med Pause og Ferdig (Live-varsel på nyere Android)",
+    "Dobbelttrykk på «I dag» for en ren visning uten dagstripe og knapper",
+    "Innboks-knapp med tall på Dag, og ny kompakt innboks",
+    "Tidslogg og brukt tid: dra-linje, og trykk på tallet for å skrive inn tiden",
+    "Velg hvilke oppgaver som skal flyttes når noe henger igjen eller dagen er for full",
+    "Ugjorte oppgaver flyttes automatisk til neste dag og legges øverst",
+    "Ny ukeoversikt med søyler per dag i stedet for tidslinjen",
+    "Innstillinger delt i kategorier, med forhåndsvisning av utseendet",
+    "Brettet ut Fold: større ring, sentrert innhold og innboks ved siden av dagen"
   ]
 }
