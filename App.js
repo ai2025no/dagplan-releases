@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, AppState, Easing, Linking, PanResponder, Platform, UIManager, Vibration, View, useColorScheme } from 'react-native';
+import { Animated, AppState, Easing, Linking, PanResponder, Platform, Pressable, Share, Text as RNText, UIManager, Vibration, View, useColorScheme } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as SplashScreen from 'expo-splash-screen';
@@ -248,13 +248,49 @@ function Gate({ fontsReady }) {
   return <NavProvider><Shell /></NavProvider>;
 }
 
+// Sikkerhetsnett: krasjer noe, vises feilen i stedet for en evig splash-skjerm – med «Prøv igjen» og «Del feilen».
+class Guard extends React.Component {
+  constructor(p) { super(p); this.state = { err: null, n: 0 }; }
+  static getDerivedStateFromError(err) { return { err }; }
+  componentDidCatch(err, info) {
+    try { SplashScreen.hideAsync(); } catch (e) {}
+    this.stack = ((info && info.componentStack) || '').split('\n').filter(Boolean).slice(0, 8).join('\n');
+  }
+  render() {
+    const { err } = this.state;
+    if (!err) return <React.Fragment key={this.state.n}>{this.props.children}</React.Fragment>;
+    const msg = String((err && err.message) || err);
+    const build = (() => { try { return require('./src/build.json').build; } catch (e) { return '?'; } })();
+    return (
+      <View style={{ flex: 1, backgroundColor: '#E6E8F1', padding: 28, paddingTop: 90, gap: 14 }}>
+        <RNText style={{ fontSize: 26, fontWeight: '800', color: '#1C2033' }}>Oi, noe gikk galt</RNText>
+        <RNText style={{ fontSize: 15, color: '#4A5068', lineHeight: 22 }}>Planen din er trygg – den ligger lagret på telefonen. Trykk «Prøv igjen», eller send feilen til den som lager appen.</RNText>
+        <View style={{ backgroundColor: 'rgba(255,255,255,0.7)', borderRadius: 16, padding: 14 }}>
+          <RNText selectable style={{ fontSize: 12.5, color: '#C0392B', fontFamily: 'monospace' }}>{msg}</RNText>
+          <RNText selectable style={{ fontSize: 10.5, color: '#6B7287', fontFamily: 'monospace', marginTop: 8 }}>{(this.stack || '').slice(0, 600)}</RNText>
+        </View>
+        <Pressable onPress={() => this.setState(s => ({ err: null, n: s.n + 1 }))} style={{ height: 50, borderRadius: 25, backgroundColor: '#1C2033', alignItems: 'center', justifyContent: 'center' }}>
+          <RNText style={{ color: '#fff', fontSize: 16, fontWeight: '700' }}>Prøv igjen</RNText>
+        </Pressable>
+        <Pressable onPress={() => Share.share({ message: 'Dagplan build ' + build + ' feil:\n' + msg + '\n' + (this.stack || '') })} style={{ height: 50, borderRadius: 25, backgroundColor: 'rgba(94,105,236,0.14)', alignItems: 'center', justifyContent: 'center' }}>
+          <RNText style={{ color: '#5E69EC', fontSize: 16, fontWeight: '700' }}>Del feilen</RNText>
+        </Pressable>
+      </View>
+    );
+  }
+}
+
 export default function App() {
   const [loaded, error] = useFonts({ Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold });
+  // Splash-skjermen skal aldri bli hengende, uansett hva som skjer
+  useEffect(() => { const t = setTimeout(() => { try { SplashScreen.hideAsync(); } catch (e) {} }, 8000); return () => clearTimeout(t); }, []);
   return (
     <SafeAreaProvider>
-      <StoreProvider>
-        <Gate fontsReady={loaded || !!error} />
-      </StoreProvider>
+      <Guard>
+        <StoreProvider>
+          <Gate fontsReady={loaded || !!error} />
+        </StoreProvider>
+      </Guard>
     </SafeAreaProvider>
   );
 }

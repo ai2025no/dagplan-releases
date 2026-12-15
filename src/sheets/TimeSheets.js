@@ -206,7 +206,7 @@ export function monthReport(state, ym) {
     return { id: h.id, name: h.name, pct: on ? Math.round((dn / on) * 100) : 0, c: (HUES.find(x => x.key === h.color) || HUES[0]).c };
   }).filter(h => h.pct > 0 || true);
   const moods = Object.keys(state.mood || {}).filter(inM).map(k => state.mood[k]);
-  return { done: done.length, worked, focus, projects, billable, billMin, best: bk ? { key: bk, n: byDay[bk] } : null, habits, moodAvg: moods.length ? moods.reduce((a, x) => a + x, 0) / moods.length : 0, moodN: moods.length, streaks: (state.habits || []).map(habitStreak) };
+  return { done: done.length, worked, focus, projects, billable, billMin, best: bk ? { key: bk, n: byDay[bk] } : null, habits, moodAvg: moods.length ? moods.reduce((a, x) => a + x, 0) / moods.length : 0, moodN: moods.length, streaks: (state.habits || []).map(h => habitStreak(h)) };
 }
 
 /** Tidsblokker: faste blokker i uka som bare fylles med oppgaver fra et bestemt prosjekt (eller viktige). */

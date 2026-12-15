@@ -85,7 +85,7 @@ export function migrate(s) {
 }
 
 export function habitStreak(h, fromKey) {
-  let k = fromKey || todayKey(), n = 0;
+  let k = typeof fromKey === 'string' ? fromKey : todayKey(), n = 0;
   if (!habitDone(h, k)) k = addDays(k, -1);
   for (let i = 0; i < 400; i++) {
     if (!habitOn(h, k)) { k = addDays(k, -1); continue; }
