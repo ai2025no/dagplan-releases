@@ -1,19 +1,16 @@
 {
-  "build": 10,
-  "date": "2026-12-12",
-  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk?v=10",
-  "runtime": "r3cedd9e7e958",
+  "build": 22,
+  "date": "2026-12-15",
+  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk?v=22",
+  "runtime": "racf2b8b6777b",
   "ota": false,
   "notes": [
-    "Appen lærer hvor lang tid oppgavene dine faktisk tar og foreslår riktig varighet",
-    "Morgengjennomgang med sveipekort: gjør i dag, flytt eller dropp – også det som henger igjen",
-    "Ukesgjennomgang søndag kveld: uka i tall, vaner, fokus, og resten flyttes videre",
-    "Uke har fått tidslinjevisning med hele uka i ett bilde",
-    "Prosjekter: prognose mot frist og timer per uke, og «Prosjekter over tid» i Innsikt",
-    "Snakk inn oppgaver: trykk mikrofonen i skrivefeltet",
-    "Hold på app-ikonet for snarveiene Ny oppgave, Start fokus og I morgen",
-    "Widget: «+» for ny oppgave, og en ny liten fokus-widget",
-    "Oppdatering med ett trykk: appen laster ned og åpner installasjonen selv",
-    "Forslag fra innboksen når dagen har ledig tid"
+    "Brukt tid: dra eller juster tiden før du fullfører en oppgave",
+    "Tidslogg, frister, tidsblokker, fakturerbar tid og månedsrapport",
+    "Logg inn med kode på e-post og ha samme plan på telefon og PC",
+    "Delte lister med partneren, og Oss: oppgaver dere deler vises i dagen til begge",
+    "Booking-side der andre booker ledige tider – varsel når noen booker deg",
+    "Del tekst og lenker til Dagplan fra andre apper",
+    "E-post til oppgaver og ukesoppsummering søndag via Gmail-skript"
   ]
 }
