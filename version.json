@@ -1,19 +1,19 @@
 {
-  "build": 27,
+  "build": 28,
   "date": "2026-12-16",
-  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk?v=27",
+  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk?v=28",
   "runtime": "rd8c1bcfa73f4",
   "ota": false,
   "notes": [
-    "Nye 3D-glassikoner overalt i appen",
-    "Statistikk: stor glassring med fullført og fokustid",
-    "Glass-søyler som vokser fram i alle grafer",
-    "Heatmap i fersken–lilla–blått med glød på i dag",
-    "Rekke-merker ved 3, 7, 30 og 100 dager",
-    "Nye illustrasjoner i tomme lister og ark",
-    "Ny onboarding med svevende illustrasjoner",
-    "Fem nye bakgrunner: Lys, Varm, Lavendel, Skumring, Natt",
-    "Mørk modus bruker egne mørke bakgrunner",
-    "Konfetti og merke når dagen er fullført"
+    "Knapper, chips og «+» i glass med gradient i hele appen",
+    "Fokusringen i glass med gradientbue og glassknott",
+    "Oppgaver og vaner får ikon ut fra teksten",
+    "Trykk på ikonet, så blir det en glass-hake",
+    "Ingen knallrødt: varsler i myk rosa og fersken",
+    "Grafer polert: tydeligere heatmap og smale glass-søyler",
+    "Ukeoversikten i glass",
+    "Ny intro som viser appen slik den faktisk er",
+    "Velg design: Glass (3D) eller Klassisk",
+    "Glass-ikoner på knappene øverst"
   ]
 }
