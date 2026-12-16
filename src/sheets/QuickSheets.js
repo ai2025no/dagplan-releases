@@ -4,6 +4,7 @@ import { exportDay } from '../native/calendar';
 import { C, projHue } from '../theme';
 import Icon from '../components/Icon';
 import { Btn, Chip, DurationPicker, Press, Scrub, Sheet, st, Switch, Txt } from '../components/ui';
+import { demoFor } from '../components/WhatsNewDemos';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { planDay } from '../logic/plan';
@@ -155,8 +156,8 @@ export function ViewSheet() {
       </View>
 
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        {[['sun', 'Gå gjennom dagen', 'Sveipekort', 'morning'], ['clock', 'Tidslogg', 'Rett tiden', 'timelog'], ['chart', 'Ukesgjennomgang', 'Uka i tall', 'weekReview']].map(([ic, l, sub, kind]) => (
-          <Press key={kind} scale={0.98} onPress={() => { haptic('select'); nav.open(kind, kind === 'timelog' ? nav.date : undefined); }} accessibilityLabel={l} style={[st.glass, { flex: 1, padding: 14, borderRadius: 20, gap: 6 }]}>
+        {[['sun', 'Gå gjennom', 'Sveipekort', 'morning'], ['clock', 'Tidslogg', 'Rett tiden', 'timelog'], ['chart', 'Uka', 'I tall', 'weekReview'], ['rotate', 'Nullstill', 'Dager', 'reset']].map(([ic, l, sub, kind]) => (
+          <Press key={kind} scale={0.98} onPress={() => { haptic('select'); nav.open(kind, kind === 'timelog' || kind === 'reset' ? nav.date : undefined); }} accessibilityLabel={l} style={[st.glass, { flex: 1, padding: 12, borderRadius: 20, gap: 6 }]}>
             <Icon name={ic} size={18} color={C.accent} stroke={2.1} />
             <Txt w="b" style={{ fontSize: 13.5 }}>{l}</Txt>
             <Txt style={{ fontSize: 11.5, color: C.muted }}>{sub}</Txt>
@@ -333,22 +334,43 @@ export function WhatsNewSheet() {
   const nav = useNav();
   const on = nav.sheet && nav.sheet.kind === 'whatsnew';
   const notes = CURRENT.notes || [];
+  const [w, setW] = React.useState(0);
+  const [page, setPage] = React.useState(0);
+  const ref = React.useRef(null);
+  React.useEffect(() => { if (on) setPage(0); }, [on]);
+  const last = page >= notes.length - 1;
+  const go = p => { if (ref.current && w) ref.current.scrollTo({ x: p * w, animated: true }); setPage(p); haptic('select'); };
   return (
     <Sheet visible={!!on && notes.length > 0} onClose={nav.close}>
-      <View style={{ alignItems: 'center', gap: 6 }}>
-        <Image source={IMG.sparkle} style={{ width: 110, height: 110 }} resizeMode="contain" />
-        <Txt w="x" style={{ fontSize: 23, letterSpacing: -0.5 }}>Oppdatert!</Txt>
-        <Txt style={{ fontSize: 13, color: C.muted }}>Dagplan build {CURRENT.build} · dette er nytt</Txt>
+      <View style={{ alignItems: 'center', gap: 2 }}>
+        <Txt w="x" style={{ fontSize: 23, letterSpacing: -0.5 }}>Nytt i Dagplan</Txt>
+        <Txt style={{ fontSize: 13, color: C.muted }}>Build {CURRENT.build} · {notes.length} nyheter · sveip for å se alle</Txt>
       </View>
-      <View style={[st.glass, { padding: 14, borderRadius: 20, gap: 9 }]}>
-        {notes.map((n, i) => (
-          <View key={i} style={{ flexDirection: 'row', gap: 10 }}>
-            <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center', marginTop: 1 }}><Icon name="spark" size={10} color="#FFFFFF" stroke={2.4} /></View>
-            <Txt style={{ flex: 1, fontSize: 13.5, lineHeight: 19 }}>{n}</Txt>
-          </View>
-        ))}
+      <View onLayout={e => setW(e.nativeEvent.layout.width)}>
+        {w ? (
+          <ScrollView ref={ref} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={e => setPage(Math.round(e.nativeEvent.contentOffset.x / w))}>
+            {notes.map((n, i) => {
+              const Demo = demoFor(n);
+              return (
+                <View key={i} style={{ width: w, gap: 12 }}>
+                  <View style={[st.glass, { height: 210, borderRadius: 26, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }]}>
+                    <View style={{ position: 'absolute', width: 260, height: 260, borderRadius: 130, backgroundColor: C.accent, opacity: 0.1, top: -90, right: -80 }} />
+                    {Math.abs(i - page) <= 1 ? <Demo /> : null}
+                  </View>
+                  <Txt w="b" style={{ fontSize: 16, lineHeight: 22, textAlign: 'center', paddingHorizontal: 6 }}>{n}</Txt>
+                </View>
+              );
+            })}
+          </ScrollView>
+        ) : <View style={{ height: 260 }} />}
       </View>
-      <Press onPress={nav.close} style={[st.ink, { height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' }]}><Txt w="b" style={{ color: '#FFFFFF' }}>Flott</Txt></Press>
+      <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 6 }}>
+        {notes.map((_, i) => <Press key={i} onPress={() => go(i)} hitSlop={6} style={{ width: i === page ? 20 : 7, height: 7, borderRadius: 4, backgroundColor: i === page ? C.accent : C.faint }} />)}
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {!last ? <Btn label="Hopp over" kind="soft" style={{ flex: 1 }} onPress={nav.close} /> : null}
+        <Btn label={last ? 'Flott' : 'Neste'} icon={last ? 'check' : 'chevR'} style={{ flex: 1 }} onPress={() => (last ? nav.close() : go(page + 1))} />
+      </View>
     </Sheet>
   );
 }

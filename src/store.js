@@ -545,6 +545,38 @@ export function StoreProvider({ children }) {
         haptic('success');
         say(ids.length + (ids.length === 1 ? ' oppgave' : ' oppgaver') + ' flyttet til ' + (label || (date == null ? 'innboksen' : date === todayKey() ? 'i dag' : date === addDays(todayKey(), 1) ? 'i morgen' : date)), true);
       },
+      /**
+       * Nullstill dager. mode:
+       *  'fresh' – start på nytt: fjern avkrysning og brukt tid, oppgavene blir
+       *  'time'  – bare brukt tid og tidslogg
+       *  'inbox' – flytt oppgavene til innboksen
+       *  'clear' – slett oppgavene
+       */
+      resetDays(keys, mode) {
+        const K = {}; keys.forEach(k => { K[k] = true; });
+        const hit = t => t.date && K[t.date] && !t.repeat;
+        const ids = stateRef.current.tasks.filter(hit).map(t => t.id);
+        if (!ids.length) { say('Ingen oppgaver på de dagene'); return 0; }
+        snap();
+        const I = {}; ids.forEach(id => { I[id] = true; });
+        set(s => {
+          const n = Object.assign({}, s);
+          if (mode === 'clear') n.tasks = s.tasks.filter(t => !I[t.id]);
+          else n.tasks = s.tasks.map(t => {
+            if (!I[t.id]) return t;
+            if (mode === 'inbox') return Object.assign({}, t, { date: null, at: null });
+            if (mode === 'time') return Object.assign({}, t, { actual: 0 });
+            return Object.assign({}, t, { done: false, doneAt: null, actual: 0 });
+          });
+          if (mode !== 'inbox') n.focusLog = (s.focusLog || []).filter(f => !(I[f.taskId] && K[f.date]));
+          if (s.focus && I[s.focus.taskId] && mode !== 'inbox') n.focus = fReset(s.focus);
+          return n;
+        });
+        haptic('medium');
+        const word = { fresh: 'startet på nytt', time: 'tiden nullstilt', inbox: 'flyttet til innboksen', clear: 'slettet' }[mode];
+        say(ids.length + ' oppgaver ' + word + ' på ' + keys.length + (keys.length === 1 ? ' dag' : ' dager'), true);
+        return ids.length;
+      },
       doneMany(ids) {
         if (!ids.length) return;
         snap();

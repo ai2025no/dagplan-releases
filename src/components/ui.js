@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Animated, Easing, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { IMG } from '../assets';
 import Svg, { Circle } from 'react-native-svg';
@@ -246,6 +247,7 @@ export function Background({ name = 'default' }) {
  * så snart du har scrollet ned, tar den vanlige, native scrollingen over.
  */
 export function Sheet({ visible, onClose, children, title, onSwipeH, header }) {
+  const insets = useSafeAreaInsets();
   const y = useRef(new Animated.Value(800)).current;
   const x = useRef(new Animated.Value(0)).current;
   const [show, setShow] = useState(visible);
@@ -331,7 +333,7 @@ export function Sheet({ visible, onClose, children, title, onSwipeH, header }) {
 
   if (!show) return null;
   return (
-    <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: C.scrim, opacity: y.interpolate({ inputRange: [0, 700], outputRange: [1, 0], extrapolate: 'clamp' }) }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Lukk" />
       </Animated.View>
@@ -347,7 +349,7 @@ export function Sheet({ visible, onClose, children, title, onSwipeH, header }) {
             onScrollEndDrag={atRest} onMomentumScrollEnd={atRest}
             onLayout={e => { g.viewH = e.nativeEvent.layout.height; measure(); }}
             onContentSizeChange={(w, h) => { g.contentH = h; measure(); }}
-            contentContainerStyle={{ paddingBottom: 34, paddingTop: 8, gap: 14 }}>
+            contentContainerStyle={{ paddingBottom: 30 + Math.max(insets.bottom, 24), paddingTop: 8, gap: 14 }}>
             {children}
           </ScrollView>
         </Animated.View>

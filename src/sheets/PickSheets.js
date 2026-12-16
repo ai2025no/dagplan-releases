@@ -124,3 +124,94 @@ export function PickSheet() {
     </Sheet>
   );
 }
+
+/** Nullstill dager: velg én eller flere dager (eller alle unntatt noen), og hva som skal nullstilles. Kan angres. */
+export function ResetSheet() {
+  const { state, A } = useStore();
+  const nav = useNav();
+  const visible = !!nav.sheet && nav.sheet.kind === 'reset';
+  const today = todayKey();
+  const [sel, setSel] = useState({});
+  const [invert, setInvert] = useState(false);
+  const [mode, setMode] = useState('fresh');
+  const [sure, setSure] = useState(false);
+  // 5 uker: forrige uke, denne og tre fram – mandag først
+  const start = addDays(today, -7 - ((new Date(today + 'T12:00').getDay() + 6) % 7));
+  const grid = useMemo(() => { const r = []; for (let i = 0; i < 35; i++) r.push(addDays(start, i)); return r; }, [start]);
+  const count = useMemo(() => {
+    const c = {};
+    if (visible) state.tasks.forEach(t => { if (t.date && !t.repeat) c[t.date] = (c[t.date] || 0) + 1; });
+    return c;
+  }, [visible, state.tasks]);
+  const withTasks = Object.keys(count);
+  useEffect(() => { if (visible) { const k = nav.sheet.id || today; setSel({ [k]: true }); setInvert(false); setMode('fresh'); setSure(false); } }, [visible]);
+  const chosen = invert ? withTasks.filter(k => !sel[k]) : Object.keys(sel).filter(k => sel[k]);
+  const affected = chosen.reduce((a, k) => a + (count[k] || 0), 0);
+  const pick = keys => { haptic('select'); const o = {}; keys.forEach(k => { o[k] = true; }); setSel(o); setSure(false); };
+  const weekOf = off => { const m = addDays(today, -((new Date(today + 'T12:00').getDay() + 6) % 7) + off * 7); const r = []; for (let i = 0; i < 7; i++) r.push(addDays(m, i)); return r; };
+  const MODES = [
+    ['fresh', 'Start på nytt', 'Fjern avkrysning og brukt tid. Oppgavene blir liggende.', 'rotate'],
+    ['time', 'Bare brukt tid', 'Nullstill tidslogg og brukt tid, behold avkrysning.', 'clock'],
+    ['inbox', 'Til innboksen', 'Tøm dagene – oppgavene legges i innboksen.', 'inbox'],
+    ['clear', 'Slett oppgavene', 'Fjern oppgavene helt. Gjentakende rutiner berøres ikke.', 'trash']
+  ];
+  const run = () => {
+    if (mode === 'clear' && !sure) { setSure(true); haptic('medium'); return; }
+    A.resetDays(chosen, mode); nav.close();
+  };
+  return (
+    <Sheet visible={visible} onClose={nav.close} title="Nullstill dager">
+      <Txt style={{ fontSize: 13, color: C.muted, marginTop: -6, lineHeight: 19 }}>Trykk dagene du vil nullstille. Tallet viser hvor mange oppgaver dagen har. Du kan alltid angre etterpå.</Txt>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+        <Chip small label="I dag" onPress={() => pick([today])} />
+        <Chip small label="I går" onPress={() => pick([addDays(today, -1)])} />
+        <Chip small label="Denne uka" onPress={() => pick(weekOf(0))} />
+        <Chip small label="Neste uke" onPress={() => pick(weekOf(1))} />
+        <Chip small label="Alle før i dag" onPress={() => pick(withTasks.filter(k => k < today))} />
+        <Chip small label="Velg ingen" onPress={() => pick([])} />
+      </ScrollView>
+      <View style={[st.glass, { borderRadius: 20, padding: 10 }]}>
+        <View style={{ flexDirection: 'row', marginBottom: 4 }}>
+          {['M', 'T', 'O', 'T', 'F', 'L', 'S'].map((l, i) => <Txt key={i} w="b" style={{ flex: 1, textAlign: 'center', fontSize: 10.5, color: C.muted }}>{l}</Txt>)}
+        </View>
+        {[0, 1, 2, 3, 4].map(w => (
+          <View key={w} style={{ flexDirection: 'row', gap: 4, marginTop: 4 }}>
+            {grid.slice(w * 7, w * 7 + 7).map(k => {
+              const picked = !!sel[k];
+              const on = invert ? !picked && !!count[k] : picked;
+              const d = new Date(k + 'T12:00');
+              return (
+                <Press key={k} scale={0.94} onPress={() => { haptic('select'); setSure(false); setSel(o => Object.assign({}, o, { [k]: !o[k] })); }} accessibilityLabel={dateLabel(k) + (count[k] ? ', ' + count[k] + ' oppgaver' : '')} accessibilityState={{ selected: on }}
+                  style={{ flex: 1, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? (mode === 'clear' ? C.imp : C.accent) : invert && picked ? C.faint : 'transparent', borderWidth: k === today ? 1.5 : 0, borderColor: C.accent, opacity: k < today && !count[k] ? 0.45 : 1 }}>
+                  <Txt w={on ? 'x' : 's'} style={{ fontSize: 14, color: on ? '#FFFFFF' : C.text, textDecorationLine: invert && picked ? 'line-through' : 'none' }}>{d.getDate()}</Txt>
+                  {count[k] ? <Txt w="b" style={{ fontSize: 9.5, color: on ? 'rgba(255,255,255,0.85)' : C.muted }}>{count[k]}</Txt> : null}
+                </Press>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+      <Press onPress={() => { haptic('select'); setInvert(v => !v); setSure(false); }} style={[st.glass, { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 18 }]}>
+        <View style={{ width: 22, height: 22, borderRadius: 7, borderWidth: 2, borderColor: invert ? C.accent : C.checkOff, backgroundColor: invert ? C.accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{invert ? <Icon name="check" size={13} color="#FFFFFF" stroke={3} /> : null}</View>
+        <View style={{ flex: 1 }}>
+          <Txt w="s" style={{ fontSize: 14 }}>Alle dager unntatt de valgte</Txt>
+          <Txt style={{ fontSize: 11.5, color: C.muted }}>F.eks. nullstill alt bortsett fra i dag og i morgen</Txt>
+        </View>
+      </Press>
+      <View style={[st.glass, { borderRadius: 20, overflow: 'hidden' }]}>
+        {MODES.map(([k, l, d, ic], i) => (
+          <Press key={k} onPress={() => { haptic('select'); setMode(k); setSure(false); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderTopWidth: i ? 1 : 0, borderTopColor: C.line, backgroundColor: mode === k ? C.accentSoft : 'transparent' }}>
+            <Icon name={ic} size={18} color={mode === k ? (k === 'clear' ? C.imp : C.accent) : C.muted} />
+            <View style={{ flex: 1 }}>
+              <Txt w={mode === k ? 'b' : 's'} style={{ fontSize: 14 }}>{l}</Txt>
+              <Txt style={{ fontSize: 11.5, color: C.muted }}>{d}</Txt>
+            </View>
+            <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: mode === k ? C.accent : C.checkOff, alignItems: 'center', justifyContent: 'center' }}>{mode === k ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: C.accent }} /> : null}</View>
+          </Press>
+        ))}
+      </View>
+      <Btn label={!chosen.length ? 'Velg minst én dag' : sure ? 'Ja, slett ' + affected + ' oppgaver' : MODES.find(m => m[0] === mode)[1] + ' · ' + chosen.length + (chosen.length === 1 ? ' dag' : ' dager') + ' · ' + affected + ' oppgaver'}
+        icon={mode === 'clear' ? 'trash' : 'rotate'} kind={mode === 'clear' ? 'danger' : undefined} disabled={!chosen.length || !affected} onPress={run} />
+    </Sheet>
+  );
+}

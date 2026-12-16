@@ -25,7 +25,7 @@ export default function FocusRing({ size, stroke = 12, pct, color, total, onDrag
     };
     const nearRing = (x, y) => {
       const d = Math.hypot(x - size / 2, y - size / 2);
-      return d > R - 46 && d < R + 40;
+      return d > R - 34 && d < R + 40;
     };
     const step = () => { const t = ref.current.total || 1; return t > 7200 ? 300 : 60; }; // hele minutter (5 min for lange økter)
     const apply = (x, y, first) => {

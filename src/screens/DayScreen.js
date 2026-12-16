@@ -252,7 +252,7 @@ export default function DayScreen() {
           {strip.map(k => {
             const on = k === key, d = fromKey(k);
             return (
-              <Press key={k} onPress={() => { haptic('select'); setOpen(null); nav.setDate(k); }} accessibilityLabel={dateLabel(k)}
+              <Press key={k} onPress={() => { haptic('select'); setOpen(null); nav.setDate(k); }} onLongPress={() => { haptic('medium'); nav.open('reset', k); }} delayLongPress={350} accessibilityLabel={dateLabel(k) + ', hold for å nullstille'}
                 style={[{ width: 42, height: 50, borderRadius: 15, alignItems: 'center', justifyContent: 'center', gap: 1 }, on ? st.ink : st.chipBg]}>
                 <Txt w="b" style={{ fontSize: 10, color: on ? 'rgba(255,255,255,0.75)' : C.muted }}>{k === today ? 'I DAG' : LET[monIdx(k)]}</Txt>
                 <Txt w="x" style={{ fontSize: 16, color: on ? '#FFFFFF' : C.text }}>{d.getDate()}</Txt>

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, PanResponder, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Image, PanResponder, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BREAK, C, F, TAB_H, projHue } from '../theme';
 import CalmFocus from '../components/CalmFocus';
@@ -117,7 +117,9 @@ export default function FocusScreen() {
   const [full, setFull] = useState(false);
   const [dragSec, setDragSec] = useState(null);
   const lastTap = useRef(0);
-  const ringTap = () => { const t = Date.now(); if (t - lastTap.current < 320) { lastTap.current = 0; haptic('light'); setFull(true); } else lastTap.current = t; };
+  // Midt i ringen: alltid pause / start. Tomt område: dobbelttrykk for fullskjerm.
+  const ringTap = () => { haptic('medium'); A.focusToggle(); };
+  const bgTap = () => { const t = Date.now(); if (t - lastTap.current < 340) { lastTap.current = 0; haptic('light'); setFull(true); } else lastTap.current = t; };
   const [note, setNote] = useState('');
   const saveNote = () => { if (!note.trim()) return; A.addFromText(note.trim(), { inbox: true }); setNote(''); haptic('success'); };
   const openDnd = () => {
@@ -142,7 +144,9 @@ export default function FocusScreen() {
   const big = remain >= 3600;
 
   return (
-    <ScrollView scrollEnabled={dragSec == null} style={{ flex: 1 }} contentContainerStyle={{ paddingTop: insets.top + 10, paddingBottom: bottomPad, paddingHorizontal: 18, alignItems: 'center', gap: 14 }}>
+    <ScrollView scrollEnabled={dragSec == null} style={{ flex: 1 }} contentContainerStyle={{ paddingTop: insets.top + 10, paddingBottom: bottomPad, paddingHorizontal: 18 }}>
+      {/* Dobbelttrykk hvor som helst utenfor knapper og ring → fullskjerm */}
+      <Pressable onPress={bgTap} style={{ alignItems: 'center', gap: 14 }}>
       <View style={{ alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', paddingHorizontal: 4 }}>
         <View>
           <Label>{isBreak ? 'Pause' : f.running ? 'Pågår' : 'Fokusøkt'}</Label>
@@ -191,10 +195,10 @@ export default function FocusScreen() {
         <Animated.View style={{ opacity: breath }}>
           <FocusRing size={SIZE} pct={dragSec != null ? dragSec / total : pct} color={col} total={total}
             onDrag={setDragSec} onDragEnd={isBreak ? null : sec => { setDragSec(null); A.focusSetElapsed(sec); }}>
-            <Press onPress={ringTap} accessibilityLabel="Dobbelttrykk for fullskjerm" style={{ alignItems: 'center', justifyContent: 'center', width: SIZE - 80, height: SIZE - 80, borderRadius: SIZE }}>
+            <Press onPress={ringTap} accessibilityLabel={f.running ? 'Pause' : 'Start'} style={{ alignItems: 'center', justifyContent: 'center', width: SIZE - 80, height: SIZE - 80, borderRadius: SIZE }}>
               {!f.running && !started && !isBreak && dragSec == null ? <Image source={IMG.ill.focus} style={{ width: 46, height: 46, marginBottom: 2 }} /> : null}
               <Txt w="x" style={{ fontSize: big ? 46 : 58, letterSpacing: big ? -1.6 : -2.4, fontVariant: ['tabular-nums'] }}>{fmtClock(dragSec != null ? total - dragSec : remain)}</Txt>
-              <Txt style={{ fontSize: 13, color: dragSec != null ? col : C.muted, marginTop: 2 }}>{dragSec != null ? 'brukt ' + fmtClock(dragSec) + ' – slipp for å lagre' : f.running ? 'av ' + fmtDur(f.len) + ' · ferdig ' + clock(new Date(now + remain * 1000).getHours() * 60 + new Date(now + remain * 1000).getMinutes()) : started ? 'pauset' : 'trykk start'}</Txt>
+              <Txt style={{ fontSize: 13, color: dragSec != null ? col : C.muted, marginTop: 2 }}>{dragSec != null ? 'brukt ' + fmtClock(dragSec) + ' – slipp for å lagre' : f.running ? 'av ' + fmtDur(f.len) + ' · ferdig ' + clock(new Date(now + remain * 1000).getHours() * 60 + new Date(now + remain * 1000).getMinutes()) : started ? 'pauset · trykk for å fortsette' : 'trykk for å starte'}</Txt>
             </Press>
           </FocusRing>
         </Animated.View>
@@ -357,7 +361,8 @@ export default function FocusScreen() {
       ) : null}
       <FullFocus visible={full} focus={f} title={isBreak ? 'Pause' : task ? task.title : 'Fokus'} color={col} onClose={() => setFull(false)} onToggle={A.focusToggle} onSetElapsed={sec => A.focusSetElapsed(sec)} />
       <CalmFocus visible={calm} focus={f} title={isBreak ? 'Pause' : task ? task.title : ''} onClose={() => setCalm(false)} onToggle={() => { A.focusToggle(); }} />
-      <Txt style={{ fontSize: 12, color: C.muted, textAlign: 'center', maxWidth: 300 }}>Sveip på oppgaven for å bla · dra i ringen for å justere brukt tid · dobbelttrykk på klokka for fullskjerm.</Txt>
+      <Txt style={{ fontSize: 12, color: C.muted, textAlign: 'center', maxWidth: 320 }}>Trykk midt i ringen: pause/start · dra i ringen: juster brukt tid · dobbelttrykk på tomt område: fullskjerm</Txt>
+      </Pressable>
     </ScrollView>
   );
 }

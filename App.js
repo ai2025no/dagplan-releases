@@ -20,7 +20,7 @@ import { FocusDoneSheet, LogTimeSheet, QuickSheet, UpdateSheet, ViewSheet, Whats
 import { MorningSheet, WeekReviewSheet } from './src/sheets/ReviewSheets';
 import { BlocksSheet, MonthReportSheet, TimeLogSheet } from './src/sheets/TimeSheets';
 import { AccountSheet, BookingSheet, ListsSheet, MailSheet } from './src/sheets/CloudSheets';
-import { InboxSheet, PickSheet } from './src/sheets/PickSheets';
+import { InboxSheet, PickSheet, ResetSheet } from './src/sheets/PickSheets';
 import { useCloud } from './src/native/useCloud';
 import { getInitialShare, onShare } from './modules/dagplan-share';
 import { hideLive, liveAvailable, showLive } from './modules/dagplan-share/live';
@@ -261,6 +261,7 @@ function Shell() {
       <MailSheet />
       <InboxSheet />
       <PickSheet />
+      <ResetSheet />
       <Celebrate />
     </View>
   );
