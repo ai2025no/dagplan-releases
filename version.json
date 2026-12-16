@@ -1,15 +1,19 @@
 {
-  "build": 26,
+  "build": 27,
   "date": "2026-12-16",
-  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk?v=26",
+  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk?v=27",
   "runtime": "rd8c1bcfa73f4",
   "ota": false,
   "notes": [
-    "Trykk hvor som helst inni ringen for pause eller start – bare prikken i enden kan dras",
-    "Ark og innstillinger kan rulles helt ned, over telefonens navigasjonsknapper",
-    "Dra en oppgave mot toppen eller bunnen, så ruller lista av seg selv",
-    "Nytt felt for å slippe en oppgave på i går eller forrige dag",
-    "Alle ikon-ruter har fått glass-uttrykket fra ferdig-haken",
-    "Penere grafer med avrundede søyler, og kalenderen «Siste 5 uker» vises riktig"
+    "Nye 3D-glassikoner overalt i appen",
+    "Statistikk: stor glassring med fullført og fokustid",
+    "Glass-søyler som vokser fram i alle grafer",
+    "Heatmap i fersken–lilla–blått med glød på i dag",
+    "Rekke-merker ved 3, 7, 30 og 100 dager",
+    "Nye illustrasjoner i tomme lister og ark",
+    "Ny onboarding med svevende illustrasjoner",
+    "Fem nye bakgrunner: Lys, Varm, Lavendel, Skumring, Natt",
+    "Mørk modus bruker egne mørke bakgrunner",
+    "Konfetti og merke når dagen er fullført"
   ]
 }
