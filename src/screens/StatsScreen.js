@@ -5,8 +5,8 @@ import { C, HUES, TAB_H, habitHue, projHue, rgba } from '../theme';
 import { habitDone, habitOn } from '../logic/plan';
 import { habitStreak } from '../logic/model';
 import { addDays } from '../logic/dates';
-import { flameFor } from '../assets';
-import { StackedWeeks } from '../components/Charts';
+import { IMG, badgeForStreak, flameFor } from '../assets';
+import { GlassBar, GlassMeter, GlassRing, StackedWeeks, glassAt } from '../components/Charts';
 import { learnedList } from '../logic/learn';
 import { allProjectWeeks, projectForecast } from '../logic/week';
 import { energyCurve } from '../logic/plan';
@@ -25,20 +25,18 @@ const KPI_IC = ['check', 'timer', 'clock', 'flame'];
 function Grow({ pct, color, height = 8, delay = 0, from = 'left', style }) {
   const a = useRef(new Animated.Value(0)).current;
   useEffect(() => { a.setValue(0); Animated.timing(a, { toValue: 1, duration: 700, delay, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(); }, [pct]);
-  return <Animated.View style={[{ height, borderRadius: height / 2, backgroundColor: color, width: a.interpolate({ inputRange: [0, 1], outputRange: ['0%', Math.max(0, Math.min(100, pct)) + '%'] }), alignSelf: from === 'right' ? 'flex-end' : 'flex-start' }, style]} />;
+  return (
+    <Animated.View style={[{ height, borderRadius: height / 2, backgroundColor: color, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.55)', width: a.interpolate({ inputRange: [0, 1], outputRange: ['0%', Math.max(0, Math.min(100, pct)) + '%'] }), alignSelf: from === 'right' ? 'flex-end' : 'flex-start', shadowColor: color, shadowOpacity: 0.3, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 1 }, style]}>
+      <View style={{ position: 'absolute', left: 3, right: 3, top: 1, height: Math.max(1.5, height * 0.28), borderRadius: height, backgroundColor: 'rgba(255,255,255,0.45)' }} />
+    </Animated.View>
+  );
 }
 
-function Column({ plan, done, max, sel, onPress, label, delay }) {
-  const a = useRef(new Animated.Value(0)).current;
-  useEffect(() => { a.setValue(0); Animated.timing(a, { toValue: 1, duration: 700, delay, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(); }, [plan, done, max]);
-  const hp = a.interpolate({ inputRange: [0, 1], outputRange: [0, (plan / max) * 120] });
-  const hd = a.interpolate({ inputRange: [0, 1], outputRange: [0, (done / max) * 120] });
+function Column({ plan, done, max, sel, onPress, label, delay, t }) {
   return (
-    <Press onPress={onPress} scale={0.95} accessibilityLabel={label + ': ' + fmtDur(done) + ' gjort av ' + fmtDur(plan)} style={{ flex: 1, height: 128, alignItems: 'center', justifyContent: 'flex-end', opacity: sel ? 1 : 0.55 }}>
-      <Animated.View style={{ position: 'absolute', bottom: 0, width: 24, height: hp, borderRadius: 12, backgroundColor: C.ghostBar }} />
-      <Animated.View style={{ position: 'absolute', bottom: 0, width: 24, height: hd, borderRadius: 12, backgroundColor: C.accent, overflow: 'hidden', shadowColor: C.accent, shadowOpacity: sel ? 0.45 : 0, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: sel ? 4 : 0 }}>
-        <View style={{ position: 'absolute', left: 4, top: 4, width: 5, bottom: 8, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.35)' }} />
-      </Animated.View>
+    <Press onPress={onPress} scale={0.95} accessibilityLabel={label + ': ' + fmtDur(done) + ' gjort av ' + fmtDur(plan)} style={{ flex: 1, height: 128, alignItems: 'center', justifyContent: 'flex-end', opacity: sel ? 1 : 0.72 }}>
+      <GlassBar ghost h={(plan / max) * 120} width={24} delay={delay} />
+      {done > 0 ? <GlassBar h={(done / max) * 120} width={24} t={t} sel={sel} delay={delay + 80} /> : null}
     </Press>
   );
 }
@@ -103,6 +101,7 @@ export default function StatsScreen() {
     }).sort((a, b) => b.pct - a.pct);
   }, [state.habits, range, t0]);
   const alpha = a => rgba(C.accent, a);
+  const heatCol = v => rgba(glassAt(0.15 + v * 0.85), 0.25 + v * 0.7);
   const learned = useMemo(() => learnedList(state, 5), [state.tasks]);
   const pva = useMemo(() => {
     const days = [];
@@ -158,6 +157,37 @@ export default function StatsScreen() {
           </Press>
         ))}
       </View>
+      {S.total || S.focusMin ? (
+        <FadeIn>
+          <Glass style={{ padding: 18, flexDirection: 'row', alignItems: 'center', gap: 18 }}>
+            <GlassRing value={S.total ? S.doneN / S.total : 0} size={124} stroke={13}>
+              <Txt w="x" style={{ fontSize: 28, letterSpacing: -1, fontVariant: ['tabular-nums'] }}>{S.total ? S.pct : 0}<Txt w="b" style={{ fontSize: 14, color: C.muted }}> %</Txt></Txt>
+              <Txt style={{ fontSize: 11, color: C.muted }}>fullført</Txt>
+            </GlassRing>
+            <View style={{ flex: 1, gap: 10 }}>
+              <View>
+                <Txt w="x" style={{ fontSize: 20, letterSpacing: -0.5, fontVariant: ['tabular-nums'] }}>{fmtDur(S.focusMin)}</Txt>
+                <Txt style={{ fontSize: 12, color: C.muted }}>fokustid {range === 'mnd' ? 'siste 4 uker' : 'denne uka'}</Txt>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Image source={badgeForStreak(S.best.n) || IMG.ill.streak} style={{ width: 40, height: 40 }} resizeMode="contain" />
+                <View style={{ flex: 1 }}>
+                  <Txt w="b" style={{ fontSize: 14, fontVariant: ['tabular-nums'] }}>{S.best.n} dager på rad</Txt>
+                  <Txt numberOfLines={1} style={{ fontSize: 11.5, color: C.muted }}>{S.best.n >= 3 ? S.best.name : 'Neste merke ved 3 dager'}</Txt>
+                </View>
+              </View>
+            </View>
+          </Glass>
+        </FadeIn>
+      ) : (
+        <FadeIn>
+          <Glass style={{ padding: 20, alignItems: 'center', gap: 6 }}>
+            <Image source={IMG.ill.stats} style={{ width: 150, height: 150 }} resizeMode="contain" />
+            <Txt w="b" style={{ fontSize: 16 }}>Ingen data ennå</Txt>
+            <Txt style={{ fontSize: 13, color: C.muted, textAlign: 'center' }}>Fullfør oppgaver og kjør fokusøkter, så fyller grafene seg opp her.</Txt>
+          </Glass>
+        </FadeIn>
+      )}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         {kpis.map(([l, v, sub], i) => (
           <FadeIn key={l + range} delay={i * 50} style={{ width: '48.4%' }}>
@@ -177,8 +207,8 @@ export default function StatsScreen() {
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <Txt w="b">{range === 'mnd' ? 'Timer per uke' : 'Timer per dag'}</Txt>
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><View style={{ width: 9, height: 9, borderRadius: 2, backgroundColor: C.accent }} /><Txt style={{ fontSize: 11.5, color: C.muted }}>Gjort</Txt></View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><View style={{ width: 9, height: 9, borderRadius: 2, backgroundColor: C.ghostBar }} /><Txt style={{ fontSize: 11.5, color: C.muted }}>Planlagt</Txt></View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><View style={{ width: 9, height: 9, borderRadius: 3, backgroundColor: glassAt(0.55) }} /><Txt style={{ fontSize: 11.5, color: C.muted }}>Gjort</Txt></View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><View style={{ width: 9, height: 9, borderRadius: 3, backgroundColor: C.dark ? 'rgba(255,255,255,0.15)' : '#FFFFFF', borderWidth: 1, borderColor: 'rgba(150,140,200,0.35)' }} /><Txt style={{ fontSize: 11.5, color: C.muted }}>Planlagt</Txt></View>
           </View>
         </View>
         <Txt w="s" style={{ fontSize: 13, fontVariant: ['tabular-nums'] }}>
@@ -187,7 +217,7 @@ export default function StatsScreen() {
         <View style={{ height: 128, flexDirection: 'row', alignItems: 'flex-end', gap: 4, borderBottomWidth: 1, borderBottomColor: C.faint }}>
           <View style={{ position: 'absolute', left: 0, right: 0, top: 4, borderTopWidth: 1, borderStyle: 'dashed', borderColor: C.faint }} />
           <Txt style={{ position: 'absolute', right: 0, top: -12, fontSize: 10, color: C.muted }}>{fmtDur(max)}</Txt>
-          {S.bars.map((b, i) => <Column key={b.key} plan={b.plan} done={b.done} max={max} sel={b.key === (selB && selB.key)} delay={i * 45} label={b.name} onPress={() => { haptic('select'); setSel(b.key); }} />)}
+          {S.bars.map((b, i) => <Column key={b.key} plan={b.plan} done={b.done} max={max} t={i / Math.max(1, S.bars.length - 1)} sel={b.key === (selB && selB.key)} delay={i * 45} label={b.name} onPress={() => { haptic('select'); setSel(b.key); }} />)}
         </View>
         <View style={{ flexDirection: 'row', gap: 4 }}>
           {S.bars.map(b => <Txt key={b.key} w={b.key === (selB && selB.key) ? 'x' : 's'} style={{ flex: 1, textAlign: 'center', fontSize: 11, color: b.key === (selB && selB.key) ? C.text : C.muted }}>{b.label}</Txt>)}
@@ -203,9 +233,9 @@ export default function StatsScreen() {
           <View key={r.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Txt w="s" style={{ width: 70, fontSize: 12.5 }}>{r.label}</Txt>
             <View style={{ flex: 1, height: 16, flexDirection: 'row', alignItems: 'center' }}>
-              <View style={{ flex: 1, alignItems: 'flex-end' }}>{r.v != null && r.v < 0 ? <Grow pct={Math.min(100, Math.abs(r.v) * 2)} color={C.accent} height={10} from="right" /> : null}</View>
+              <View style={{ flex: 1, alignItems: 'flex-end' }}>{r.v != null && r.v < 0 ? <Grow pct={Math.min(100, Math.abs(r.v) * 2)} color={glassAt(0.85)} height={10} from="right" /> : null}</View>
               <View style={{ width: 1, height: 22, backgroundColor: C.checkOff }} />
-              <View style={{ flex: 1 }}>{r.v != null && r.v > 0 ? <Grow pct={Math.min(100, r.v * 2)} color={C.imp} height={10} /> : null}</View>
+              <View style={{ flex: 1 }}>{r.v != null && r.v > 0 ? <Grow pct={Math.min(100, r.v * 2)} color={glassAt(0.04)} height={10} /> : null}</View>
             </View>
             <Txt w="x" style={{ width: 54, textAlign: 'right', fontSize: 12.5, fontVariant: ['tabular-nums'] }}>{r.v == null ? '–' : (r.v > 0 ? '+' : '') + r.v + ' %'}</Txt>
           </View>
@@ -223,7 +253,7 @@ export default function StatsScreen() {
         {S.projects.length ? S.projects.map((p, i) => (
           <View key={p.name} style={{ gap: 5 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: p.name === 'Uten prosjekt' ? '#9AA0B2' : projHue(state, p.name).c }} /><Txt w="s" style={{ fontSize: 12.5 }}>{p.name}</Txt></View><Txt w="b" style={{ fontSize: 12.5 }}>{fmtDur(p.min)}</Txt></View>
-            <View style={{ height: 8, borderRadius: 4, backgroundColor: C.faint }}><Grow pct={p.min / S.projects[0].min * 100} color={p.name === 'Uten prosjekt' ? '#9AA0B2' : projHue(state, p.name).c} delay={i * 60} /></View>
+            <GlassMeter pct={p.min / S.projects[0].min * 100} t={i / Math.max(1, S.projects.length)} delay={i * 60} />
           </View>
         )) : <Txt style={{ fontSize: 13, color: C.muted }}>Ingen oppgaver i perioden ennå.</Txt>}
       </Glass>
@@ -269,8 +299,9 @@ export default function StatsScreen() {
                 return (
                   <View key={c.key} accessibilityLabel={c.v == null ? 'Kommende dag' : Math.round(c.v * 100) + ' prosent gjort'}
                     style={[{ width: cell, height: Math.min(cell, 44), borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-                      c.v == null ? { borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.checkOff } : { backgroundColor: c.empty ? C.faint : alpha(step[Math.min(4, Math.floor(c.v * 4.99))]) },
-                      c.today && { borderWidth: 2, borderColor: C.text }]}>
+                      c.v == null ? { borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.checkOff } : c.empty ? { backgroundColor: C.faint } : { backgroundColor: heatCol(c.v), borderWidth: 1, borderColor: 'rgba(255,255,255,0.6)' },
+                      c.today && { borderWidth: 2, borderColor: glassAt(0.7), shadowColor: glassAt(0.7), shadowOpacity: 0.7, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, elevation: 4 }]}>
+                    {!c.empty && c.v != null ? <View pointerEvents="none" style={{ position: 'absolute', left: 4, right: 4, top: 3, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.4)' }} /> : null}
                     {c.v != null && !c.empty && c.v >= 0.999 ? <Icon name="check" size={12} color="#FFFFFF" stroke={3} /> : null}
                   </View>
                 );
@@ -280,7 +311,7 @@ export default function StatsScreen() {
         </View>
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 5 }}>
           <Txt style={{ fontSize: 11, color: C.muted, marginRight: 3 }}>Mindre</Txt>
-          {step.map(a => <View key={a} style={{ width: 12, height: 12, borderRadius: 3, backgroundColor: alpha(a) }} />)}
+          {step.map(a => <View key={a} style={{ width: 12, height: 12, borderRadius: 4, backgroundColor: heatCol(a) }} />)}
           <Txt style={{ fontSize: 11, color: C.muted, marginLeft: 3 }}>Mer</Txt>
         </View>
       </Glass>
@@ -296,8 +327,9 @@ export default function StatsScreen() {
           {focus7.days.map((d, i) => (
             <View key={d.key} style={{ flex: 1, alignItems: 'center', gap: 5 }}>
               <Txt w="b" style={{ fontSize: 10, color: C.muted, fontVariant: ['tabular-nums'] }}>{d.min ? Math.round(d.min) : ''}</Txt>
-              <View style={{ width: '100%', height: 70, justifyContent: 'flex-end', borderRadius: 8, overflow: 'hidden', backgroundColor: C.ghost }}>
-                {d.parts.map(pp => <View key={pp.k} style={{ height: Math.max(2, (pp.min / focus7.max) * 70), backgroundColor: pp.c }} />)}
+              <View style={{ width: '84%', height: 70, justifyContent: 'flex-end', borderRadius: 11, overflow: 'hidden', backgroundColor: C.dark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.55)', borderWidth: 1, borderColor: C.dark ? 'rgba(255,255,255,0.1)' : 'rgba(150,140,200,0.2)' }}>
+                {d.parts.map(pp => <View key={pp.k} style={{ height: Math.max(2, (pp.min / focus7.max) * 70), backgroundColor: pp.c, opacity: 0.85 }} />)}
+                <View pointerEvents="none" style={{ position: 'absolute', left: 3, top: 3, bottom: 3, width: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.45)' }} />
               </View>
             </View>
           ))}
@@ -328,14 +360,14 @@ export default function StatsScreen() {
                 {h.streak >= 2 ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}><Image source={flameFor(h.streak)} style={{ width: 14, height: 14 }} /><Txt w="b" style={{ fontSize: 12 }}>{h.streak}</Txt></View> : null}
                 <Txt w="x" style={{ width: 44, textAlign: 'right', fontSize: 13, fontVariant: ['tabular-nums'] }}>{h.pct}%</Txt>
               </View>
-              <View style={{ height: 8, borderRadius: 4, backgroundColor: C.faint }}><Grow pct={h.pct} color={h.c} delay={i * 60} /></View>
+              <GlassMeter pct={h.pct} t={(i * 0.18) % 0.6} delay={i * 60} />
             </View>
           ))}
         </Glass>
       ) : null}
 
       <Press scale={0.98} onPress={() => nav.open('month')} style={[st.glass, { padding: 16, borderRadius: 24, flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
-        <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: '#2E9670', alignItems: 'center', justifyContent: 'center' }}><Icon name="chart" size={18} color="#FFFFFF" stroke={2.2} /></View>
+        <Tile icon="chart" color="#2E9670" size={40} />
         <View style={{ flex: 1 }}>
           <Txt w="b" style={{ fontSize: 14.5 }}>Månedsrapport</Txt>
           <Txt style={{ fontSize: 12.5, color: C.muted, marginTop: 2 }}>Høydepunkter, timer per prosjekt{billing ? ', ' + kr(billing) + ' fakturerbart' : ''} – kan deles</Txt>
@@ -349,11 +381,10 @@ export default function StatsScreen() {
           <Txt style={{ fontSize: 12, color: C.muted, marginTop: 3 }}>Siste 14 dager · lys = planlagt, mørk = gjort</Txt>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 4, height: 90 }}>
-          {pva.days.map(d => (
-            <View key={d.k} style={{ flex: 1, height: 90, justifyContent: 'flex-end' }}>
-              <View style={{ height: Math.max(2, (d.plan / pva.max) * 90), borderRadius: 4, backgroundColor: C.accentSoft, justifyContent: 'flex-end', overflow: 'hidden' }}>
-                <View style={{ height: d.plan ? Math.min(1, d.done / d.plan) * Math.max(2, (d.plan / pva.max) * 90) : 0, backgroundColor: d.done >= d.plan && d.plan ? '#2E9670' : C.accent }} />
-              </View>
+          {pva.days.map((d, idx) => (
+            <View key={d.k} style={{ flex: 1, height: 90, alignItems: 'center', justifyContent: 'flex-end' }}>
+              <GlassBar ghost h={(d.plan / pva.max) * 90} width={13} delay={idx * 30} />
+              {d.done > 0 ? <GlassBar h={Math.min(d.done, d.plan || d.done) / pva.max * 90} width={13} t={idx / 13} color={d.done >= d.plan && d.plan ? '#7FCBA8' : undefined} delay={idx * 30 + 60} /> : null}
             </View>
           ))}
         </View>
@@ -367,7 +398,7 @@ export default function StatsScreen() {
             <Txt style={{ fontSize: 12, color: C.muted, marginTop: 3 }}>Fokustid fordelt på timer i døgnet{energy.peak != null ? ' · sterkest rundt ' + String(energy.peak).padStart(2, '0') + ':00' : ''}</Txt>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 60 }}>
-            {energy.hours.slice(6, 23).map((v, i) => <View key={i} style={{ flex: 1, height: Math.max(2, (v / energy.max) * 60), borderRadius: 3, backgroundColor: i + 6 === energy.peak ? C.accent : C.accentSoft }} />)}
+            {energy.hours.slice(6, 23).map((v, i) => <View key={i} style={{ flex: 1, height: 60, alignItems: 'center', justifyContent: 'flex-end' }}><GlassBar h={Math.max(3, (v / energy.max) * 60)} width={9} t={i / 16} sel={i + 6 === energy.peak} delay={i * 25} /></View>)}
           </View>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>{['06', '10', '14', '18', '22'].map(h => <Txt key={h} style={{ fontSize: 10.5, color: C.muted }}>{h}</Txt>)}</View>
           {state.settings.energy !== 'auto' && energy.pick ? (
@@ -388,7 +419,7 @@ export default function StatsScreen() {
           {moodRows.rows.map(r => (
             <View key={r.m} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Txt style={{ fontSize: 18, width: 26 }}>{MOODS[r.m - 1]}</Txt>
-              <View style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: C.faint }}><View style={{ width: (r.avg / moodRows.max) * 100 + '%', height: 8, borderRadius: 4, backgroundColor: C.accent }} /></View>
+              <View style={{ flex: 1 }}><GlassMeter pct={(r.avg / moodRows.max) * 100} t={0.3} /></View>
               <Txt w="b" style={{ width: 70, textAlign: 'right', fontSize: 12, fontVariant: ['tabular-nums'] }}>{r.avg.toFixed(1).replace('.', ',')} · {r.n} d</Txt>
             </View>
           ))}
@@ -420,7 +451,7 @@ export default function StatsScreen() {
       <Label style={{ marginTop: 6, marginLeft: 6 }}>Lært av deg</Label>
       <Glass style={{ padding: 16, gap: 10 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <View style={{ width: 34, height: 34, borderRadius: 12, backgroundColor: '#8A50D6', alignItems: 'center', justifyContent: 'center' }}><Icon name="spark" size={17} color="#FFFFFF" stroke={2.1} /></View>
+          <Tile icon="spark" color="#8A50D6" size={36} />
           <View style={{ flex: 1 }}>
             <Txt w="b" style={{ fontSize: 14 }}>Så lang tid tar det egentlig</Txt>
             <Txt style={{ fontSize: 12.5, color: C.muted, marginTop: 2 }}>{learned.length ? 'Nye oppgaver med samme navn får denne varigheten automatisk.' : 'Bruk fokus eller «Ta tid», så lærer appen hvor lang tid oppgavene dine faktisk tar.'}</Txt>

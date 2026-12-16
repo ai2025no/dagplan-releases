@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient as SvgLinear, RadialGradient as SvgRadial, Rect, Stop } from 'react-native-svg';
-import { Animated, Easing, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { IMG } from '../assets';
+import { Animated, Easing, Image, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { IMG, GLASS_IC } from '../assets';
 import { Circle } from "react-native-svg";
 import { C, F, solidShadow } from '../theme';
 import Icon from './Icon';
@@ -141,8 +141,12 @@ function shade(hex, k) {
  * Ikon-flis i glass-stil (samme uttrykk som «ferdig»-haken): lys glassflate tonet i fargen,
  * glans øverst til venstre, tynn kant og ikonet i en dyp utgave av fargen.
  */
-export function Tile({ icon, color, size = 34, solid }) {
+export function Tile({ icon, color, size = 34, solid, flat }) {
   const r = size * 0.32;
+  const glass = !solid && !flat && GLASS_IC[icon];
+  if (glass) {
+    return <Image source={glass} style={{ width: size * 1.12, height: size * 1.12, margin: -size * 0.06 }} resizeMode="contain" />;
+  }
   if (solid) {
     return (
       <View style={{ width: size, height: size, borderRadius: r, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}>
@@ -261,7 +265,9 @@ export function Bar({ pct, pct2, color = C.ink, height = 6, track = C.faint }) {
 }
 
 /** Bakgrunn etter tid på døgnet (morgen, dag, kveld) og egen bakgrunn i fokus – myk overgang mellom dem. */
-export function Background({ name = 'default' }) {
+const DARK_BG = { default: 'night', morning: 'dusk', evening: 'night', focus: 'night', light: 'night', warm: 'dusk', lavender: 'night' };
+export function Background({ name: raw = 'default' }) {
+  const name = C.dark ? (DARK_BG[raw] || raw) : raw;
   const [layers, setLayers] = useState([{ name, a: new Animated.Value(1) }]);
   useEffect(() => {
     if (layers[layers.length - 1].name === name) return;

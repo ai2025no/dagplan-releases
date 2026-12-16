@@ -9,6 +9,8 @@ import { IMG } from '../assets';
 import { initNotifications } from '../native/notify';
 import { haptic } from '../native/haptics';
 
+const ONB = [IMG.ill.widgets, IMG.ill.timeline, IMG.ill.focusPhone];
+
 const PAGES = [
   { img: 0, t: 'Skriv det som du tenker det', b: '«Tilbud 2T», «Ring Per 15M kl14», «Trening 45M hverdager». Dagplan forstår tid, dag og gjentakelser.' },
   { img: 1, t: 'Dagen legger seg selv', b: 'Trykk ✦ for å planlegge viktigst først. Dra oppgaver for å flytte – resten av dagen oppdateres med en gang.' },
@@ -34,8 +36,11 @@ export default function Onboarding() {
           const r = [(i - 1) * W, i * W, (i + 1) * W];
           return (
             <View key={i} style={{ width: W, flex: 1 }}>
-              <Animated.Image source={IMG.onb[p.img]} resizeMode="cover" style={{ width: W, height: W * 1.15,
-                transform: [{ translateX: x.interpolate({ inputRange: r, outputRange: [W * 0.35, 0, -W * 0.35], extrapolate: 'clamp' }) }, { scale: x.interpolate({ inputRange: r, outputRange: [1.12, 1, 1.12], extrapolate: 'clamp' }) }] }} />
+              <View style={{ width: W, height: W * 1.15, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+                <Image source={C.dark ? IMG.bg.night : IMG.bg.light} resizeMode="cover" style={{ position: 'absolute', width: W, height: W * 1.15 }} />
+                <Animated.Image source={ONB[p.img]} resizeMode="contain" style={{ width: W * 0.78, height: W * 0.78,
+                  transform: [{ translateX: x.interpolate({ inputRange: r, outputRange: [W * 0.45, 0, -W * 0.45], extrapolate: 'clamp' }) }, { scale: x.interpolate({ inputRange: r, outputRange: [0.8, 1, 0.8], extrapolate: 'clamp' }) }, { rotate: x.interpolate({ inputRange: r, outputRange: ['8deg', '0deg', '-8deg'], extrapolate: 'clamp' }) }] }} />
+              </View>
               <View style={{ paddingHorizontal: 28, marginTop: -40 }}>
                 <View style={[st.glass, { borderRadius: 28, padding: 22, gap: 10 }]}>
                   <Txt w="x" style={{ fontSize: 25, letterSpacing: -0.6 }}>{p.t}</Txt>

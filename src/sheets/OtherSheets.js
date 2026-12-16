@@ -226,7 +226,11 @@ export function SettingsSheet() {
         <Sep />
         <View style={{ paddingVertical: 12, gap: 8 }}>
           <Txt w="s" style={{ fontSize: 14.5 }}>Bakgrunn</Txt>
-          <Segmented small value={S.bgMode || 'auto'} onChange={v => set('bgMode', v)} options={[['auto', 'Auto'], ['default', 'Dag'], ['morning', 'Morgen'], ['evening', 'Kveld']]} />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {[['auto', 'Auto'], ['default', 'Dag'], ['morning', 'Morgen'], ['evening', 'Kveld'], ['light', 'Lys'], ['warm', 'Varm'], ['lavender', 'Lavendel'], ['dusk', 'Skumring'], ['night', 'Natt']].map(([k, l]) => (
+              <Chip key={k} small label={l} active={(S.bgMode || 'auto') === k} onPress={() => set('bgMode', k)} />
+            ))}
+          </View>
           <Txt style={{ fontSize: 11.5, color: C.muted }}>Auto følger tiden på døgnet, og fokus får sin egen.</Txt>
         </View>
         <Sep />

@@ -22,7 +22,7 @@ export default function Celebrate() {
   if (fx.kind === 'sparkle') {
     return (
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-        <Animated.Image source={IMG.sparkle} style={{
+        <Animated.Image source={IMG.sparkles} style={{
           width: 220, height: 220,
           opacity: a.interpolate({ inputRange: [0, 0.15, 0.7, 1], outputRange: [0, 1, 1, 0] }),
           transform: [{ scale: a.interpolate({ inputRange: [0, 0.4, 1], outputRange: [0.4, 1.1, 1.3] }) }, { rotate: a.interpolate({ inputRange: [0, 1], outputRange: ['-20deg', '25deg'] }) }]
@@ -33,13 +33,18 @@ export default function Celebrate() {
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       {[0, 1].map(i => (
-        <Animated.Image key={i} source={IMG.confetti} style={{
+        <Animated.Image key={i} source={i ? IMG.confetti2 : IMG.confetti} style={{
           position: 'absolute', left: i ? W * 0.05 : -W * 0.2, width: W * 1.1, height: W * 1.1,
           top: -W * 0.3,
           opacity: a.interpolate({ inputRange: [0, 0.1, 0.75, 1], outputRange: [0, 1, 1, 0] }),
           transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [i ? -60 : -120, H * 0.6] }) }, { rotate: a.interpolate({ inputRange: [0, 1], outputRange: ['0deg', i ? '18deg' : '-14deg'] }) }, { scale: i ? 0.8 : 1 }]
         }} />
       ))}
+      <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+        <Animated.Image source={IMG.badge.dayDone} resizeMode="contain" style={{ width: 150, height: 150,
+          opacity: a.interpolate({ inputRange: [0, 0.12, 0.7, 1], outputRange: [0, 1, 1, 0] }),
+          transform: [{ scale: a.interpolate({ inputRange: [0, 0.2, 0.3, 1], outputRange: [0.3, 1.15, 1, 1.05] }) }] }} />
+      </View>
     </View>
   );
 }

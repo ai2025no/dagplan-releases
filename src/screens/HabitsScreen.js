@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, LayoutAnimation, ScrollView, View } from 'react-native';
+import { Animated, Image, LayoutAnimation, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, TAB_H, habitHue } from '../theme';
 import Icon from '../components/Icon';
@@ -12,7 +12,7 @@ import { habitStreak } from '../logic/model';
 import { addDays, clock, isoWeek, LET, todayKey, weekStart } from '../logic/dates';
 import { repeatLabel } from '../logic/parse';
 import { haptic } from '../native/haptics';
-import { flameFor } from '../assets';
+import { IMG, flameFor } from '../assets';
 import { MOODS } from '../sheets/TimeSheets';
 
 // Tallvaner (f.eks. 10 000 skritt): større steg og graf
@@ -200,6 +200,7 @@ export default function HabitsScreen() {
 
         {!state.habits.length ? (
           <Glass style={{ padding: 22, alignItems: 'center', gap: 6 }}>
+            <Image source={IMG.ill.habits} style={{ width: 140, height: 140 }} resizeMode="contain" />
             <Txt w="x" style={{ fontSize: 16 }}>Ingen vaner ennå</Txt>
             <Txt style={{ fontSize: 13, color: C.muted, textAlign: 'center' }}>Skriv en nederst, f.eks. «Trening 45M kl7 hverdager».</Txt>
           </Glass>

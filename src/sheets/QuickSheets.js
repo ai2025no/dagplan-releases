@@ -343,6 +343,7 @@ export function WhatsNewSheet() {
   return (
     <Sheet visible={!!on && notes.length > 0} onClose={nav.close}>
       <View style={{ alignItems: 'center', gap: 2 }}>
+        <Image source={IMG.ill.gift} style={{ width: 84, height: 84, marginBottom: 2 }} resizeMode="contain" />
         <Txt w="x" style={{ fontSize: 23, letterSpacing: -0.5 }}>Nytt i Dagplan</Txt>
         <Txt style={{ fontSize: 13, color: C.muted }}>Build {CURRENT.build} · {notes.length} nyheter · sveip for å se alle</Txt>
       </View>

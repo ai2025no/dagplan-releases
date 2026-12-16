@@ -268,7 +268,7 @@ function FoldDemo() {
   );
 }
 
-function Sparkle() { return <Image source={IMG.sparkle} style={{ width: 120, height: 120 }} resizeMode="contain" />; }
+function Sparkle() { return <Image source={IMG.sparkles} style={{ width: 120, height: 120 }} resizeMode="contain" />; }
 
 const RULES = [
   [/midt i ringen|pause eller start|pause\/start/i, TapDemo],
