@@ -1,3 +1,4 @@
+import { glassAt } from '../components/Charts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, PanResponder, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,7 +8,7 @@ import FocusRing from '../components/FocusRing';
 import FullFocus from '../components/FullFocus';
 import { celebrate } from '../components/Celebrate';
 import Icon from '../components/Icon';
-import { Btn, Chip, FadeIn, Glass, IconBtn, Label, Press, Ring, Segmented, st, Switch, Txt } from '../components/ui';
+import { Btn, Chip, FadeIn, Glass, IconBtn, Label, Press, Ring, Segmented, st, Switch, Txt, Sheen, Tile } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { planDay } from '../logic/plan';
@@ -246,14 +247,14 @@ export default function FocusScreen() {
             <Icon name="note" size={15} color={C.muted} />
             <TextInput value={note} onChangeText={setNote} placeholder="Kom på noe? Skriv det ned, fortsett å jobbe" placeholderTextColor={C.placeholder}
               onSubmitEditing={saveNote} returnKeyType="done" style={{ flex: 1, marginLeft: 8, fontFamily: F.m, fontSize: 14, color: C.text, paddingVertical: 0 }} />
-            {note ? <Press onPress={saveNote} accessibilityLabel="Lagre i innboksen" style={[st.ink, { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }]}><Icon name="inbox" size={15} color="#FFFFFF" /></Press> : null}
+            {note ? <Press onPress={saveNote} accessibilityLabel="Lagre i innboksen" style={[st.ink, { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }]}><Sheen r={18} /><Icon name="inbox" size={15} color="#FFFFFF" /></Press> : null}
           </View>
         </View>
       ) : null}
 
       <Glass style={{ alignSelf: 'stretch', padding: 14, gap: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <View style={{ width: 32, height: 32, borderRadius: 11, backgroundColor: '#1D88BF', alignItems: 'center', justifyContent: 'center' }}><Icon name="drop" size={15} color="#FFFFFF" stroke={2.2} /></View>
+          {C.glass ? <Tile icon="drop" color="#1D88BF" size={34} /> : <View style={{ width: 32, height: 32, borderRadius: 11, backgroundColor: '#1D88BF', alignItems: 'center', justifyContent: 'center' }}><Icon name="drop" size={15} color="#FFFFFF" stroke={2.2} /></View>}
           <View style={{ flex: 1 }}>
             <Txt w="b" style={{ fontSize: 14 }}>Lyd under fokus</Txt>
             <Txt style={{ fontSize: 12, color: C.muted, marginTop: 1 }}>{sound === 'off' ? 'Stille' : 'Spilles mens økten går · stopper ved pause'}</Txt>
@@ -265,7 +266,8 @@ export default function FocusScreen() {
             return (
               <Press key={x.key} onPress={() => { A.setSetting('focusSound', x.key); haptic('select'); if (x.key === 'off') stopSound(); else if (!f.running) previewSound(x.key, vol); }}
                 accessibilityLabel={'Lyd: ' + x.name} accessibilityState={{ selected: on }}
-                style={[{ flex: 1, height: 62, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 5 }, on ? { backgroundColor: x.key === 'off' ? C.ink : '#1D88BF' } : st.chipBg]}>
+                style={[{ flex: 1, height: 62, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 5 }, on ? (C.glass ? st.ink : { backgroundColor: x.key === 'off' ? C.ink : '#1D88BF' }) : st.chipBg]}>
+                {on ? <Sheen r={18} /> : null}
                 <Icon name={x.icon} size={17} color={on ? '#FFFFFF' : C.text} stroke={2.1} />
                 <Txt w="b" style={{ fontSize: 11.5, color: on ? '#FFFFFF' : C.text }}>{x.name}</Txt>
               </Press>
@@ -278,7 +280,7 @@ export default function FocusScreen() {
             <View style={{ flex: 1, flexDirection: 'row', gap: 4, alignItems: 'flex-end', height: 24 }}>
               {[0.2, 0.35, 0.5, 0.65, 0.8, 1].map((v, i) => (
                 <Press key={v} onPress={() => { A.setSetting('focusVolume', v); setVolume(v); haptic('select'); }} accessibilityLabel={'Volum ' + Math.round(v * 100) + ' prosent'} hitSlop={6}
-                  style={{ flex: 1, height: 8 + i * 3, borderRadius: 4, backgroundColor: vol >= v - 0.01 ? '#1D88BF' : C.faint }} />
+                  style={{ flex: 1, height: 8 + i * 3, borderRadius: 4, backgroundColor: vol >= v - 0.01 ? (C.glass ? glassAt(i / 6) : '#1D88BF') : C.faint }} />
               ))}
             </View>
             <Txt w="b" style={{ width: 38, textAlign: 'right', fontSize: 12, color: C.muted }}>{Math.round(vol * 100)}%</Txt>
@@ -288,7 +290,7 @@ export default function FocusScreen() {
 
       <Glass style={{ alignSelf: 'stretch', padding: 14, gap: 10 }}>
         <Press onPress={() => setAlarmOpen(v => !v)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} accessibilityLabel="Alarm">
-          <View style={{ width: 32, height: 32, borderRadius: 11, backgroundColor: ALARM_COL[alarm], alignItems: 'center', justifyContent: 'center' }}><Icon name="bell" size={16} color="#FFFFFF" stroke={2.2} /></View>
+          {C.glass ? <Tile icon="bell" color={ALARM_COL[alarm]} size={34} /> : <View style={{ width: 32, height: 32, borderRadius: 11, backgroundColor: ALARM_COL[alarm], alignItems: 'center', justifyContent: 'center' }}><Icon name="bell" size={16} color="#FFFFFF" stroke={2.2} /></View>}
           <View style={{ flex: 1 }}>
             <Txt w="b" style={{ fontSize: 14 }}>Alarm og flyt</Txt>
             <Txt style={{ fontSize: 12, color: C.muted, marginTop: 1 }} numberOfLines={1}>{ALARM_TXT[alarm]}{S.focusFive ? ' · 5 min igjen' : ''}{S.focusAutoNext !== false ? ' · auto neste' : ''}</Txt>

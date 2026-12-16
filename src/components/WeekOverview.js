@@ -3,6 +3,7 @@ import { LayoutAnimation, View } from 'react-native';
 import { C, projHue } from '../theme';
 import Icon from './Icon';
 import { Press, Txt, st } from './ui';
+import { glassAt } from './Charts';
 import { LET, clock, dayTitle, fmtDur, fromKey, monIdx } from '../logic/dates';
 import { haptic } from '../native/haptics';
 
@@ -34,15 +35,16 @@ export default function WeekOverview({ days, plans, state, onTask, onLong, onOpe
                 <Txt w="b" style={{ fontSize: 11, color: over ? C.imp : C.muted }}>{p.total ? fmtDur(p.total).replace(' ', '') : '–'}</Txt>
                 <View style={{ width: '62%', height: H, justifyContent: 'flex-end' }}>
                   {/* kapasiteten (arbeidsdagen) som en svak bakgrunn */}
-                  <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: capH, borderRadius: 8, backgroundColor: C.faint }} />
-                  <View style={{ borderRadius: 8, overflow: 'hidden' }}>
+                  <View style={[{ position: 'absolute', bottom: 0, left: 0, right: 0, height: capH, borderRadius: C.glass ? 12 : 8, backgroundColor: C.faint }, C.glass && { backgroundColor: C.dark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.5)', borderWidth: 1, borderColor: C.dark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.9)' }]} />
+                  <View style={[{ borderRadius: 8, overflow: 'hidden' }, C.glass && { borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.7)' }]}>
                     {parts.map(key => {
                       const [proj, d] = key.split('|');
-                      const c = proj ? projHue(state, proj).c : C.accent;
-                      return <View key={key} style={{ height: Math.max(3, (seg[key] / maxAvail) * H), backgroundColor: c, opacity: d ? 0.35 : 1, borderTopWidth: 1.5, borderTopColor: C.solid }} />;
+                      const c = proj ? projHue(state, proj).c : (C.glass ? glassAt(0.75) : C.accent);
+                      return <View key={key} style={{ height: Math.max(3, (seg[key] / maxAvail) * H), backgroundColor: c, opacity: d ? 0.35 : C.glass ? 0.82 : 1, borderTopWidth: C.glass ? 1 : 1.5, borderTopColor: C.glass ? 'rgba(255,255,255,0.75)' : C.solid }} />;
                     })}
+                    {C.glass ? <View pointerEvents="none" style={{ position: 'absolute', left: 3, top: 3, bottom: 3, width: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.5)' }} /> : null}
                   </View>
-                  {over ? <View style={{ position: 'absolute', bottom: capH - 1, left: -3, right: -3, height: 2, backgroundColor: C.imp, borderRadius: 1 }} /> : null}
+                  {over ? <View style={{ position: 'absolute', bottom: capH - 1, left: -3, right: -3, height: C.glass ? 3 : 2, backgroundColor: C.imp, borderRadius: 2, opacity: C.glass ? 0.7 : 1 }} /> : null}
                 </View>
                 <View style={{ alignItems: 'center' }}>
                   <Txt w="b" style={{ fontSize: 10.5, color: on ? C.accent : C.muted }}>{i === 0 ? 'I DAG' : LET[monIdx(k)]}</Txt>

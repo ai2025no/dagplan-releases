@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, TAB_H, habitHue } from '../theme';
 import Icon from '../components/Icon';
 import Composer from '../components/Composer';
-import { Chip, FadeIn, Glass, Label, Press, Ring, Tile, Txt, st } from '../components/ui';
+import { Chip, FadeIn, Glass, Label, Press, Ring, Tile, Txt, st, Sheen } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { habitDone, habitOn } from '../logic/plan';
@@ -12,7 +12,7 @@ import { habitStreak } from '../logic/model';
 import { addDays, clock, isoWeek, LET, todayKey, weekStart } from '../logic/dates';
 import { repeatLabel } from '../logic/parse';
 import { haptic } from '../native/haptics';
-import { IMG, flameFor } from '../assets';
+import { IMG, flameFor, actImage, GLASS_IC } from '../assets';
 import { MOODS } from '../sheets/TimeSheets';
 
 // Tallvaner (f.eks. 10 000 skritt): større steg og graf
@@ -47,9 +47,16 @@ function CheckBtn({ done, onPress, label, color }) {
   }, [done]);
   return (
     <Press onPress={onPress} hitSlop={8} accessibilityRole="checkbox" accessibilityState={{ checked: done }} accessibilityLabel={label}>
+      {C.glass ? (
+        <Animated.View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', transform: [{ scale: s }] }}>
+          {done ? <Image source={GLASS_IC.check} style={{ width: 42, height: 42 }} resizeMode="contain" />
+            : <View style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: C.dark ? 'rgba(255,255,255,0.35)' : 'rgba(120,110,210,0.35)', backgroundColor: C.dark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.7)', alignItems: 'center', justifyContent: 'center' }}><Icon name="check" size={15} color={C.dark ? 'rgba(255,255,255,0.4)' : 'rgba(110,100,200,0.45)'} stroke={2.6} /></View>}
+        </Animated.View>
+      ) : (
       <Animated.View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: done ? 0 : 2, borderColor: color, backgroundColor: done ? color : 'transparent', transform: [{ scale: s }] }}>
         <Icon name="check" size={16} color={done ? '#FFFFFF' : color} stroke={3} />
       </Animated.View>
+      )}
     </Press>
   );
 }
@@ -220,8 +227,9 @@ export default function HabitsScreen() {
                 {isOpen ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 20, backgroundColor: hc.soft }} /> : null}
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                   {h.target > 1 ? (
-                    <Ring size={38} stroke={3.5} pct={n / h.target} color={hc.c} track={hc.soft}><Icon name={h.icon || 'leaf'} size={16} color={hc.c} stroke={2.2} /></Ring>
-                  ) : <Tile icon={h.icon || 'leaf'} color={hc.c} size={38} />}
+                    C.glass ? <Ring size={42} stroke={3.5} pct={n / h.target} color={hc.c} track={hc.soft}><Tile icon={h.icon || 'leaf'} src={actImage(h.name)} color={hc.c} size={28} /></Ring>
+                    : <Ring size={38} stroke={3.5} pct={n / h.target} color={hc.c} track={hc.soft}><Icon name={h.icon || 'leaf'} size={16} color={hc.c} stroke={2.2} /></Ring>
+                  ) : <Tile icon={h.icon || 'leaf'} src={actImage(h.name)} color={hc.c} size={38} />}
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Txt w="b" numberOfLines={1} style={{ fontSize: 15, color: done ? C.muted : C.text }}>{h.name}</Txt>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 }}>
@@ -233,7 +241,8 @@ export default function HabitsScreen() {
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                       <Txt w="x" style={{ fontSize: 14, fontVariant: ['tabular-nums'], color: done ? hc.c : C.text }}>{n}/{h.target}</Txt>
                       <Press onPress={() => { A.habitSet(h.id, t, n + stepOf(h)); haptic(n + stepOf(h) >= h.target ? 'success' : 'light'); }} hitSlop={6} accessibilityLabel={'Legg til ' + stepOf(h)}
-                        style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: hc.c, alignItems: 'center', justifyContent: 'center' }}>
+                        style={[{ width: 36, height: 36, borderRadius: 18, backgroundColor: hc.c, alignItems: 'center', justifyContent: 'center' }, C.glass && st.ink]}>
+                        <Sheen r={18} />
                         <Icon name="plus" size={16} color="#FFFFFF" stroke={2.6} />
                       </Press>
                     </View>

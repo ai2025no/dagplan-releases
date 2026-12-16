@@ -110,3 +110,30 @@ export function flameFor(streak) {
   if (streak >= 3) return IMG.flame[1];
   return IMG.flame[0];
 }
+
+// Aktivitetsikoner valgt fra tekst (src/logic/activity.js). Til egne 3D-bilder finnes, brukes nærmeste glassikon.
+import { activityFor } from './logic/activity';
+const ACT_IMG = {}; // fylles med require('../assets/act/<nøkkel>.webp') når bildene kommer
+const ACT_FALLBACK = {
+  dog: 'heart', cat: 'heart', paw: 'heart', walk: 'shoe', hike: 'shoe', run: 'shoe', gym: 'shoe', yoga: 'leaf', bike: 'shoe',
+  padel: 'flag', tennis: 'flag', football: 'flag', handball: 'flag', volleyball: 'flag', hockey: 'flag', floorball: 'flag',
+  basketball: 'flag', golf: 'flag', ski: 'shoe', swim: 'drop', canoe: 'drop',
+  birthday: 'sparkle', party: 'sparkle', gift: 'sparkle', holiday: 'sparkle', wedding: 'heart', church: 'heart', pray: 'heart',
+  partner: 'heart', family: 'users', kids: 'users', visit: 'users', friends: 'users', meeting: 'users',
+  cafe: 'coffee', restaurant: 'lunch', meal: 'lunch', cook: 'lunch', groceries: 'lunch',
+  call: 'bell', videocall: 'users', chat: 'mail', email: 'mail', letter: 'mail', package: 'inbox', shopping: 'inbox',
+  bizztrip: 'folder', travel: 'sun', trip: 'sun', cabin: 'sun', beach: 'sun', camping: 'sun', fishing: 'drop',
+  invoice: 'doc', money: 'doc', presentation: 'chart', code: 'folder', website: 'folder', laptop: 'folder', work: 'folder',
+  write: 'doc', study: 'doc', journal: 'doc', book: 'doc',
+  boardgame: 'sparkle', gaming: 'sparkle', video: 'sparkle', cinema: 'sparkle', theater: 'sparkle', concert: 'sparkle',
+  music: 'sparkle', podcast: 'sparkle', camera: 'sparkle', art: 'sparkle',
+  meditate: 'leaf', breathe: 'leaf', doctor: 'heart', dentist: 'heart', pill: 'heart', haircut: 'sparkle',
+  water: 'drop', sleep: 'moon', clean: 'sparkle', laundry: 'drop', shower: 'drop', plant: 'leaf', garden: 'leaf',
+  tools: 'settings', car: 'settings', home: 'heart'
+};
+/** Glassbilde for en tekst, eller null når ingen aktivitet kjennes igjen. */
+export function actImage(text) {
+  const k = activityFor(text);
+  if (!k) return null;
+  return ACT_IMG[k] || ic[ACT_FALLBACK[k]] || null;
+}

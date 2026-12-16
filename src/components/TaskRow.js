@@ -6,7 +6,7 @@ import { Press, Txt } from './ui';
 import { clock, fmtDur, pad, todayKey } from '../logic/dates';
 import { repeatLabel } from '../logic/parse';
 import { haptic } from '../native/haptics';
-import { IMG } from '../assets';
+import { IMG, GLASS_IC, actImage } from '../assets';
 import { fmtClock as mmss, progressOf } from '../logic/focus';
 
 const TH = 96, LONG = 340, DOUBLE = 270;
@@ -137,10 +137,15 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
     </View>
   ) : null;
 
+  const act = C.glass && !row.done ? actImage(row.title) : null;
   const Check = (
     <Pressable onPressIn={childIn} onPress={() => cbRef.current.onToggle(row.id)} hitSlop={10} accessibilityRole="checkbox" accessibilityState={{ checked: row.done }} accessibilityLabel={(row.done ? 'Merk som ikke gjort: ' : 'Merk som gjort: ') + row.title}>
       <Animated.View style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pop }] }}>
-        {row.done ? <Image source={IMG.check[2]} style={{ width: 30, height: 30 }} /> : (
+        {row.done ? <Image source={C.glass ? GLASS_IC.check : IMG.check[2]} style={{ width: C.glass ? 32 : 30, height: C.glass ? 32 : 30 }} /> : C.glass && act ? (
+          <Image source={act} style={{ width: 32, height: 32 }} />
+        ) : C.glass ? (
+          <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: 1.5, borderColor: row.imp ? C.imp : C.dark ? 'rgba(255,255,255,0.35)' : 'rgba(120,110,210,0.38)', backgroundColor: C.dark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.75)' }} />
+        ) : (
           <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: row.imp ? C.imp : pc ? pc.c : C.checkOff, backgroundColor: isNow ? 'rgba(255,255,255,0.9)' : 'transparent' }} />
         )}
         <Animated.Image pointerEvents="none" source={IMG.check[3]} style={{ position: 'absolute', left: -15, top: -15, width: 58, height: 58, opacity: burst.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 1, 0] }), transform: [{ scale: burst.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1.25] }) }] }} />

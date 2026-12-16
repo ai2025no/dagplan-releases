@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, ScrollView, TextInput, View } from 'react-native';
 import { C, F } from '../theme';
 import Icon from './Icon';
-import { Press, Txt, st } from './ui';
+import { Press, Txt, st, Sheen } from './ui';
 import { parseTask, repeatLabel } from '../logic/parse';
 import { addDays, clock, dayTitle, fmtDur, todayKey } from '../logic/dates';
 import { estimateFor } from '../logic/learn';
@@ -95,6 +95,7 @@ export default function Composer({ onSubmit, mode = 'task', dateKey, placeholder
           </Press>
         ) : null}
         <Press onPress={submit} accessibilityLabel="Legg til" style={[st.ink, { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', transform: [{ scale: text.trim() ? 1.06 : 1 }] }]}>
+          <Sheen r={20} />
           <Icon name="plus" size={18} color="#FFFFFF" stroke={2.4} />
         </Press>
       </View>

@@ -1,10 +1,11 @@
+import { GlassBar, GlassRing } from './Charts';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, View } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { C } from '../theme';
 import Icon from './Icon';
 import { Txt } from './ui';
-import { IMG } from '../assets';
+import { GLASS_IC, IMG, actImage as actImageFor } from '../assets';
 
 // Små animasjoner som viser hva som er nytt. Hver tekst i «Hva er nytt» får den som passer best.
 
@@ -46,12 +47,13 @@ function RingDemo() {
   return (
     <View style={{ width: S, height: S, alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={S} height={S} style={{ position: 'absolute' }}>
-        <Circle cx={S / 2} cy={S / 2} r={R} stroke={C.faint} strokeWidth={10} fill="none" />
-        <ACircle cx={S / 2} cy={S / 2} r={R} stroke={C.accent} strokeWidth={10} fill="none" strokeLinecap="round" strokeDasharray={CIRC + ' ' + CIRC} strokeDashoffset={off} transform={'rotate(-90 ' + S / 2 + ' ' + S / 2 + ')'} />
+        <Defs><LinearGradient id="rdG" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#F4B496" /><Stop offset="0.5" stopColor="#B49BEA" /><Stop offset="1" stopColor="#6F86EC" /></LinearGradient></Defs>
+        <Circle cx={S / 2} cy={S / 2} r={R} stroke={C.glass ? 'rgba(255,255,255,0.8)' : C.faint} strokeWidth={10} fill={C.glass ? 'rgba(255,255,255,0.35)' : 'none'} />
+        <ACircle cx={S / 2} cy={S / 2} r={R} stroke={C.glass ? 'url(#rdG)' : C.accent} strokeWidth={10} fill="none" strokeLinecap="round" strokeDasharray={CIRC + ' ' + CIRC} strokeDashoffset={off} transform={'rotate(-90 ' + S / 2 + ' ' + S / 2 + ')'} />
       </Svg>
       <Txt w="x" style={{ fontSize: 24 }}>{mins} m</Txt>
       <Txt style={{ fontSize: 10, color: C.muted }}>brukt</Txt>
-      <Animated.View style={{ position: 'absolute', left: kx, top: ky, width: 30, height: 30, borderRadius: 15, backgroundColor: '#FFFFFF', borderWidth: 4, borderColor: C.accent }} />
+      <Animated.View style={{ position: 'absolute', left: kx, top: ky, width: 30, height: 30, borderRadius: 15, backgroundColor: '#FFFFFF', borderWidth: 4, borderColor: C.glass ? '#B49BEA' : C.accent }} />
       <Animated.View style={{ position: 'absolute', left: Animated.add(kx, 6), top: Animated.add(ky, 10) }}><Finger x={0} y={0} /></Animated.View>
     </View>
   );
@@ -229,8 +231,11 @@ function WeekDemo() {
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 7, height: 130 }}>
       {hs.map((h, i) => (
         <View key={i} style={{ alignItems: 'center', gap: 4 }}>
-          <View style={{ width: 16, height: 100, justifyContent: 'flex-end', borderRadius: 6, backgroundColor: C.faint }}>
-            <Animated.View style={{ width: 16, borderRadius: 6, height: v.interpolate({ inputRange: [0, 1], outputRange: [0, Math.min(100, h * 92)] }), backgroundColor: h > 1 ? C.imp : i % 2 ? C.accent : '#2E9670' }} />
+          <View style={{ width: 18, height: 100, alignItems: 'center', justifyContent: 'flex-end' }}>
+            <GlassBar ghost h={100} width={18} />
+            <Animated.View style={{ position: 'absolute', bottom: 0, width: 18, height: 100, transform: [{ scaleY: v }], justifyContent: 'flex-end' }}>
+              <GlassBar h={Math.min(100, h * 92)} width={18} t={i / 6} />
+            </Animated.View>
           </View>
           <Txt w="b" style={{ fontSize: 9.5, color: C.muted }}>{'MTOTFLS'[i]}</Txt>
         </View>
@@ -268,9 +273,63 @@ function FoldDemo() {
   );
 }
 
+function IconsDemo() {
+  const v = useLoop([[1, 700, 200], [1, 1, 1600], [0, 500]]);
+  const keys = ['check', 'focus', 'cal', 'inbox', 'flame', 'coffee', 'moon', 'bell', 'users'];
+  return (
+    <View style={{ width: 210, flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' }}>
+      {keys.map((k, i) => <Animated.Image key={k} source={GLASS_IC[k]} style={{ width: 56, height: 56, opacity: v, transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.6 + i * 0.02, 1] }) }] }} />)}
+    </View>
+  );
+}
+function PicDemo({ src }) {
+  const v = useLoop([[1, 800, 200], [1, 1, 1800], [0, 600]]);
+  return <Animated.Image source={src} resizeMode="contain" style={{ width: 150, height: 150, opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }} />;
+}
+const StreakDemo = () => <PicDemo src={IMG.badge.flame30} />;
+const IllDemo = () => <PicDemo src={IMG.ill.emptyDay} />;
+const DoneDemo = () => <PicDemo src={IMG.badge.dayDone} />;
+const OnbDemo = () => <PicDemo src={IMG.ill.focusPhone} />;
+const BgDemo = () => (
+  <View style={{ flexDirection: 'row', gap: 6 }}>{['light', 'warm', 'lavender', 'dusk', 'night'].map(k => <Image key={k} source={IMG.bg[k]} style={{ width: 36, height: 64, borderRadius: 9 }} />)}</View>
+);
+const HeroDemo = () => <GlassRing value={0.72} size={130} stroke={14}><Txt w="x" style={{ fontSize: 26 }}>72 %</Txt></GlassRing>;
+
+/** Intro: skriv en oppgave → den dukker opp med riktig ikon og blir fullført */
+export function TypeDemo() {
+  const txt = 'Tur med Kiara 30M';
+  const [n, setN] = useState(0);
+  useEffect(() => { const iv = setInterval(() => setN(x => (x >= txt.length + 22 ? 0 : x + 1)), 110); return () => clearInterval(iv); }, []);
+  const shown = txt.slice(0, Math.min(n, txt.length)), added = n > txt.length + 2, done = n > txt.length + 12;
+  return (
+    <View style={{ width: 250, gap: 10 }}>
+      <View style={{ height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.8)', borderWidth: 1, borderColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 4 }}>
+        <Txt style={{ flex: 1, fontSize: 14, color: shown ? C.text : C.muted }}>{added ? 'Ny oppgave …' : shown || 'Ny oppgave …'}<Txt style={{ color: '#8E86F2' }}>{!added && n % 6 < 3 ? '|' : ''}</Txt></Txt>
+        <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#6266E6', alignItems: 'center', justifyContent: 'center' }}><Icon name="plus" size={16} color="#FFFFFF" stroke={2.6} /></View>
+      </View>
+      {added ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.65)', borderWidth: 1, borderColor: '#FFFFFF' }}>
+          <Image source={done ? GLASS_IC.check : (actImageFor('Tur med Kiara') || GLASS_IC.shoe)} style={{ width: 34, height: 34 }} />
+          <Txt w="s" style={{ flex: 1, fontSize: 14, color: done ? C.muted : C.text, textDecorationLine: done ? 'line-through' : 'none' }}>Tur med Kiara</Txt>
+          <Txt style={{ fontSize: 12, color: C.muted }}>30 m</Txt>
+        </View>
+      ) : <View style={{ height: 56 }} />}
+    </View>
+  );
+}
+export const ONB_DEMOS = [TypeDemo, WeekDemo, RingDemo];
+
 function Sparkle() { return <Image source={IMG.sparkles} style={{ width: 120, height: 120 }} resizeMode="contain" />; }
 
 const RULES = [
+  [/glassikon|3d-ikon|ikon/i, IconsDemo],
+  [/glassring|stor ring/i, HeroDemo],
+  [/søyle|graf/i, WeekDemo],
+  [/rekke-merke|merker|medalje/i, StreakDemo],
+  [/illustrasjon/i, IllDemo],
+  [/onboarding|intro/i, OnbDemo],
+  [/bakgrunn/i, BgDemo],
+  [/konfetti|fullført/i, DoneDemo],
   [/midt i ringen|pause eller start|pause\/start/i, TapDemo],
   [/ringen/i, RingDemo],
   [/fullskjerm/i, FullDemo],

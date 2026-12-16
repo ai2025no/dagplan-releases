@@ -35,6 +35,7 @@ export const C = {
   okBg: 'rgba(46,150,112,0.13)',
   okText: '#1C684C',
   dark: false,
+  glass: true,
   orbA: '#FFB8A3',
   orbB: '#B7A4FF',
   orbC: '#8ED6FF'
@@ -106,13 +107,18 @@ export const paletteOf = key => PALETTES.find(p => p.key === key) || PALETTES[0]
 
 let themeNow = null;
 /** Bytter lys/mørk og fargetema. Returnerer true hvis noe endret seg (så stilene kan bygges på nytt). */
-export function applyTheme(dark, palette) {
+export function applyTheme(dark, palette, design) {
   const pal = paletteOf(palette);
   const dk = !!dark || !!pal.dark;
-  const key = (dk ? 'd' : 'l') + pal.key;
+  const glass = design !== 'classic';
+  const key = (dk ? 'd' : 'l') + pal.key + (glass ? 'g' : 'c');
   if (themeNow === key) return false;
   themeNow = key;
   Object.assign(C, dk ? DARK : LIGHT, !dk && PAL[pal.key] ? PAL[pal.key] : {});
+  C.glass = glass;
+  // Glass: ingen knallrødt – varsler i myk rosa/korall som passer paletten
+  C.imp = glass ? (dk ? '#F08DA0' : '#D2557A') : (dk ? '#FF6B7D' : '#D3263A');
+  C.warnBg = glass ? (dk ? 'rgba(240,141,160,0.16)' : 'rgba(244,180,150,0.28)') : (dk ? 'rgba(255,107,125,0.16)' : 'rgba(211,38,58,0.14)');
   current = null;
   return true;
 }

@@ -6,7 +6,7 @@ import Icon from '../components/Icon';
 import TaskRow from '../components/TaskRow';
 import Composer from '../components/Composer';
 import { celebrate } from '../components/Celebrate';
-import { Btn, Chip, FadeIn, Glass, IconBtn, Label, Press, Ring, Txt, st, Tile } from '../components/ui';
+import { Btn, Chip, FadeIn, Glass, IconBtn, Label, Press, Ring, Txt, st, Tile, Sheen } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { buildRows, planDay, visibleOrder } from '../logic/plan';
@@ -14,7 +14,7 @@ import { backlog, reviewWeek } from '../logic/week';
 import { projectBias } from '../logic/learn';
 import { addDays, clock, dateLabel, dayTitle, fmtDur, fromKey, LET, monIdx, todayKey } from '../logic/dates';
 import { haptic } from '../native/haptics';
-import { IMG } from '../assets';
+import { IMG, actImage } from '../assets';
 import { ossToggle, useCloudStatus } from '../native/useCloud';
 import InboxList from '../components/InboxList';
 
@@ -287,6 +287,7 @@ export default function DayScreen() {
             return (
               <Press key={k} onPress={() => { haptic('select'); setOpen(null); nav.setDate(k); }} onLongPress={() => { haptic('medium'); nav.open('reset', k); }} delayLongPress={350} accessibilityLabel={dateLabel(k) + ', hold for å nullstille'}
                 style={[{ width: 42, height: 50, borderRadius: 15, alignItems: 'center', justifyContent: 'center', gap: 1 }, on ? st.ink : st.chipBg]}>
+                {on ? <Sheen r={15} /> : null}
                 <Txt w="b" style={{ fontSize: 10, color: on ? 'rgba(255,255,255,0.75)' : C.muted }}>{k === today ? 'I DAG' : LET[monIdx(k)]}</Txt>
                 <Txt w="x" style={{ fontSize: 16, color: on ? '#FFFFFF' : C.text }}>{d.getDate()}</Txt>
                 <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: dayHasTasks(k) ? (on ? '#FFFFFF' : C.accent) : 'transparent' }} />
@@ -303,7 +304,7 @@ export default function DayScreen() {
               <Txt w="b" style={{ fontSize: 13.5 }}>{P.doneN === P.placed.length ? 'Alt er gjort' : (P.placed.length - P.doneN) + ' igjen av ' + P.placed.length}</Txt>
               <Txt style={{ fontSize: 12, color: C.muted, fontVariant: ['tabular-nums'] }}>{fmtDur(P.total - P.doneMin)} arbeid · ferdig {clock(P.end)}{P.end > 1440 ? ' i morgen' : ''}</Txt>
             </View>
-            <View style={{ paddingHorizontal: 10, height: 28, borderRadius: 14, justifyContent: 'center', backgroundColor: over ? 'rgba(211,38,58,0.14)' : C.okBg }}>
+            <View style={{ paddingHorizontal: 10, height: 28, borderRadius: 14, justifyContent: 'center', backgroundColor: over ? C.warnBg : C.okBg }}>
               <Txt w="b" style={{ fontSize: 12, color: over ? C.imp : '#1C684C' }}>{over ? fmtDur(-P.free) + ' for mye' : fmtDur(P.free) + ' ledig'}</Txt>
             </View>
           </View>
@@ -449,7 +450,7 @@ export default function DayScreen() {
               {!slim ? <Txt w="s" style={{ width: 42, paddingTop: 9, textAlign: 'right', fontSize: 12, color: C.muted }}>{r.time}</Txt> : null}
               <Press onPress={habit ? () => { const h = state.habits.find(x => x.id === r.id); if (h) { A.habitSet(h.id, key, r.done ? 0 : h.target); haptic(r.done ? 'light' : 'success'); } } : undefined}
                 style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7, paddingHorizontal: 10, borderRadius: 15, backgroundColor: C.glassLo, borderWidth: 1, borderColor: C.cardBorder }}>
-                <View style={{ opacity: habit && r.done ? 0.55 : 1 }}><Tile icon={habit && r.done ? 'check' : icon} color={tint} size={28} /></View>
+                <View style={{ opacity: habit && r.done ? 0.55 : 1 }}><Tile icon={habit && r.done ? 'check' : icon} src={habit && r.done ? null : actImage(r.title)} color={tint} size={28} /></View>
                 <Txt w="s" numberOfLines={1} style={{ flex: 1, fontSize: 13.5, color: habit && r.done ? C.muted : C.text, textDecorationLine: habit && r.done ? 'line-through' : 'none' }}>{r.title}</Txt>
                 <Txt style={{ fontSize: 11.5, color: C.muted, fontVariant: ['tabular-nums'] }}>{clock(r.s)}–{clock(r.e)}</Txt>
               </Press>

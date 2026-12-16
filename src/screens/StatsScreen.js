@@ -12,7 +12,7 @@ import { allProjectWeeks, projectForecast } from '../logic/week';
 import { energyCurve } from '../logic/plan';
 import { MOODS, kr, monthReport } from '../sheets/TimeSheets';
 import Icon from '../components/Icon';
-import { Btn, Chip, FadeIn, Glass, Label, Press, Txt, st, Tile } from '../components/ui';
+import { Btn, Chip, FadeIn, Glass, Label, Press, Txt, st, Tile, Sheen } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { computeStats } from '../logic/model';
@@ -101,7 +101,8 @@ export default function StatsScreen() {
     }).sort((a, b) => b.pct - a.pct);
   }, [state.habits, range, t0]);
   const alpha = a => rgba(C.accent, a);
-  const heatCol = v => rgba(glassAt(0.15 + v * 0.85), 0.25 + v * 0.7);
+  const kc = k => { let h = 0; for (const ch of String(k)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return glassAt(0.1 + (h % 9) / 9 * 0.85); };
+  const heatCol = v => rgba(glassAt(0.1 + v * 0.9), 0.45 + v * 0.55);
   const learned = useMemo(() => learnedList(state, 5), [state.tasks]);
   const pva = useMemo(() => {
     const days = [];
@@ -134,7 +135,7 @@ export default function StatsScreen() {
   const billing = useMemo(() => monthReport(state, t0.slice(0, 7)).billable, [state.tasks, state.focusLog, state.projects, t0]);
   const projWeeks = useMemo(() => {
     const rows = allProjectWeeks(state, 6, t0);
-    const top = rows.slice(0, 5).map(r => Object.assign({}, r, { color: r.name ? projHue(state, r.name).c : '#9AA0B2' }));
+    const top = rows.slice(0, 5).map(r => Object.assign({}, r, { color: r.name ? projHue(state, r.name).c : '#BFB8DE' }));
     return top;
   }, [state.tasks, state.focusLog, state.projects, t0]);
 
@@ -153,6 +154,7 @@ export default function StatsScreen() {
       <View style={[st.chipBg, { flexDirection: 'row', alignSelf: 'flex-start', padding: 4, borderRadius: 20, marginLeft: 6 }]}>
         {[['uke', 'Denne uka'], ['mnd', 'Siste 4 uker']].map(([k, l]) => (
           <Press key={k} onPress={() => { haptic('select'); setRange(k); setSel(null); }} style={[{ height: 32, paddingHorizontal: 14, borderRadius: 16, justifyContent: 'center' }, range === k && st.ink]}>
+            {range === k ? <Sheen r={16} /> : null}
             <Txt w="b" style={{ fontSize: 12.5, color: range === k ? '#FFFFFF' : C.text }}>{l}</Txt>
           </Press>
         ))}
@@ -299,7 +301,7 @@ export default function StatsScreen() {
                 return (
                   <View key={c.key} accessibilityLabel={c.v == null ? 'Kommende dag' : Math.round(c.v * 100) + ' prosent gjort'}
                     style={[{ width: cell, height: Math.min(cell, 44), borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-                      c.v == null ? { borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.checkOff } : c.empty ? { backgroundColor: C.faint } : { backgroundColor: heatCol(c.v), borderWidth: 1, borderColor: 'rgba(255,255,255,0.6)' },
+                      c.v == null ? { borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.checkOff } : c.empty ? { backgroundColor: C.dark ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.45)', borderWidth: 1, borderColor: C.dark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.85)' } : { backgroundColor: heatCol(c.v), borderWidth: 1, borderColor: 'rgba(255,255,255,0.6)' },
                       c.today && { borderWidth: 2, borderColor: glassAt(0.7), shadowColor: glassAt(0.7), shadowOpacity: 0.7, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, elevation: 4 }]}>
                     {!c.empty && c.v != null ? <View pointerEvents="none" style={{ position: 'absolute', left: 4, right: 4, top: 3, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.4)' }} /> : null}
                     {c.v != null && !c.empty && c.v >= 0.999 ? <Icon name="check" size={12} color="#FFFFFF" stroke={3} /> : null}
@@ -327,8 +329,8 @@ export default function StatsScreen() {
           {focus7.days.map((d, i) => (
             <View key={d.key} style={{ flex: 1, alignItems: 'center', gap: 5 }}>
               <Txt w="b" style={{ fontSize: 10, color: C.muted, fontVariant: ['tabular-nums'] }}>{d.min ? Math.round(d.min) : ''}</Txt>
-              <View style={{ width: '84%', height: 70, justifyContent: 'flex-end', borderRadius: 11, overflow: 'hidden', backgroundColor: C.dark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.55)', borderWidth: 1, borderColor: C.dark ? 'rgba(255,255,255,0.1)' : 'rgba(150,140,200,0.2)' }}>
-                {d.parts.map(pp => <View key={pp.k} style={{ height: Math.max(2, (pp.min / focus7.max) * 70), backgroundColor: pp.c, opacity: 0.85 }} />)}
+              <View style={{ width: 26, height: 70, justifyContent: 'flex-end', borderRadius: 13, overflow: 'hidden', backgroundColor: C.dark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.55)', borderWidth: 1, borderColor: C.dark ? 'rgba(255,255,255,0.1)' : 'rgba(150,140,200,0.2)' }}>
+                {d.parts.map(pp => <View key={pp.k} style={{ height: Math.max(2, (pp.min / focus7.max) * 70), backgroundColor: C.glass ? kc(pp.k) : pp.c, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.7)' }} />)}
                 <View pointerEvents="none" style={{ position: 'absolute', left: 3, top: 3, bottom: 3, width: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.45)' }} />
               </View>
             </View>
@@ -339,7 +341,7 @@ export default function StatsScreen() {
         </View>
         {focus7.top.length ? focus7.top.map(x => (
           <View key={x.k} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: x.c }} />
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.glass ? kc(x.k) : x.c }} />
             <Txt w="s" numberOfLines={1} style={{ flex: 1, fontSize: 13 }}>{x.title}</Txt>
             <Txt style={{ fontSize: 12, color: C.muted, fontVariant: ['tabular-nums'] }}>{fmtDur(x.min)}</Txt>
           </View>

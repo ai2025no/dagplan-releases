@@ -7,7 +7,7 @@ import Icon from '../components/Icon';
 import Composer from '../components/Composer';
 import WeekOverview from '../components/WeekOverview';
 import InboxList from '../components/InboxList';
-import { Bar, Btn, FadeIn, Glass, Label, Press, Segmented, st, Txt } from '../components/ui';
+import { Bar, Btn, FadeIn, Glass, Label, Press, Segmented, st, Txt, Sheen } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { planDay, nextDays } from '../logic/plan';
@@ -90,6 +90,7 @@ export default function WeekScreen() {
         <View style={[st.chipBg, { flexDirection: 'row', alignSelf: 'flex-start', padding: 4, borderRadius: 20 }]}>
           {SEG.map(([k, l]) => (
             <Press key={k} onPress={() => { haptic('select'); anim(); setSeg(k); }} style={[{ height: 32, paddingHorizontal: 14, borderRadius: 16, justifyContent: 'center' }, seg === k && st.ink]}>
+              {seg === k ? <Sheen r={16} /> : null}
               <Txt w="b" style={{ fontSize: 12.5, color: seg === k ? '#FFFFFF' : C.text }}>{l}{k === 'inbox' && inbox.length ? ' · ' + inbox.length : k === 'wait' && waiting.length ? ' · ' + waiting.length : ''}</Txt>
             </Press>
           ))}

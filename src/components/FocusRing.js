@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { PanResponder, View } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, RadialGradient, Stop } from 'react-native-svg';
 import { C } from '../theme';
 import { haptic } from '../native/haptics';
 
@@ -69,13 +69,37 @@ export default function FocusRing({ size, stroke = 12, pct, color, total, onDrag
   const knob = onDragEnd ? (drag != null ? 17 : 12) : 0;
   return (
     <View {...pan.panHandlers} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Svg width={size} height={size} style={{ position: 'absolute' }}>
+      {C.glass ? (
+        <Svg width={size} height={size} style={{ position: 'absolute' }}>
+          <Defs>
+            <LinearGradient id="frArc" x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor="#F4B496" /><Stop offset="0.45" stopColor="#B49BEA" /><Stop offset="1" stopColor="#6F86EC" />
+            </LinearGradient>
+            <RadialGradient id="frFill" cx="0.35" cy="0.25" rx="0.8" ry="0.8">
+              <Stop offset="0" stopColor="#FFFFFF" stopOpacity={C.dark ? 0.16 : 0.85} />
+              <Stop offset="0.6" stopColor="#FFFFFF" stopOpacity={C.dark ? 0.05 : 0.35} />
+              <Stop offset="1" stopColor={C.dark ? '#FFFFFF' : '#C9C2F2'} stopOpacity={C.dark ? 0.02 : 0.25} />
+            </RadialGradient>
+          </Defs>
+          <Circle cx={size / 2} cy={size / 2} r={R + stroke / 2 + 6} fill={C.dark ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.28)'} stroke={C.dark ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.85)'} strokeWidth={1.2} />
+          <Circle cx={size / 2} cy={size / 2} r={R} stroke={C.dark ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.8)'} strokeWidth={stroke} fill="url(#frFill)" />
+          <Circle cx={size / 2} cy={size / 2} r={R} stroke="url(#frArc)" strokeWidth={stroke} fill="none" strokeLinecap="round"
+            strokeDasharray={CIRC + ' ' + CIRC} strokeDashoffset={CIRC * (1 - p)} transform={'rotate(-90 ' + size / 2 + ' ' + size / 2 + ')'} />
+          <Circle cx={size / 2} cy={size / 2} r={R - stroke * 0.25} stroke="#FFFFFF" strokeOpacity={0.5} strokeWidth={stroke * 0.18} fill="none" strokeLinecap="round"
+            strokeDasharray={CIRC + ' ' + CIRC} strokeDashoffset={CIRC * (1 - p)} transform={'rotate(-90 ' + size / 2 + ' ' + size / 2 + ')'} />
+          {knob ? <Circle cx={kx} cy={ky} r={knob + (drag != null ? 9 : 6)} fill="#B49BEA" opacity={drag != null ? 0.3 : 0.2} /> : null}
+          {knob ? <Circle cx={kx} cy={ky} r={knob} fill="#FFFFFF" stroke="url(#frArc)" strokeWidth={3} /> : null}
+          {knob ? <Circle cx={kx - knob * 0.25} cy={ky - knob * 0.3} r={knob * 0.35} fill="#FFFFFF" opacity={0.9} /> : null}
+        </Svg>
+      ) : (
+        <Svg width={size} height={size} style={{ position: 'absolute' }}>
         <Circle cx={size / 2} cy={size / 2} r={R} stroke={track || C.ghost} strokeWidth={stroke} fill={fill || C.glassLo} />
         <Circle cx={size / 2} cy={size / 2} r={R} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round"
           strokeDasharray={CIRC + ' ' + CIRC} strokeDashoffset={CIRC * (1 - p)} transform={'rotate(-90 ' + size / 2 + ' ' + size / 2 + ')'} />
         {knob ? <Circle cx={kx} cy={ky} r={knob + (drag != null ? 6 : 4)} fill={color} opacity={drag != null ? 0.22 : 0.16} /> : null}
         {knob ? <Circle cx={kx} cy={ky} r={knob} fill="#FFFFFF" stroke={color} strokeWidth={4} /> : null}
       </Svg>
+      )}
       {children}
     </View>
   );

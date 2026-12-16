@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, Share, TextInput, View } from 'react-native';
 import { C, F, HUES, projHue } from '../theme';
 import Icon from '../components/Icon';
-import { Btn, Chip, Press, Row, Sheet, Stepper, Swatches, Switch, Txt, st } from '../components/ui';
+import { Btn, Chip, Press, Row, Sheet, Stepper, Swatches, Switch, Txt, st, Sheen } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { planDay } from '../logic/plan';
@@ -65,6 +65,7 @@ export default function TaskSheet() {
               [t.done ? 'Angre' : 'Gjort', 'check', () => { A.toggleDone(t.id); if (!t.done) close(); }, t.done]
             ].map(([l, ic, fn, on]) => (
               <Press key={l} onPress={fn} style={[{ flex: 1, height: 68, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 6 }, on ? st.ink : st.field]}>
+                {on ? <Sheen r={18} /> : null}
                 <Icon name={ic} size={20} color={on ? '#FFFFFF' : C.text} />
                 <Txt w="b" style={{ fontSize: 11.5, color: on ? '#FFFFFF' : C.text }}>{l}</Txt>
               </Press>

@@ -24,6 +24,31 @@ export function Press({ style, children, scale = 0.96, ...rest }) {
   );
 }
 
+/** Glansen i glass-knapper: gradient indigo→fiolett med lys kant øverst. Legges som første barn i en knapp med st.ink. */
+export function Sheen({ r = 19 }) {
+  if (!C.glass) return null;
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: r, overflow: 'hidden' }]}>
+      <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
+        <Defs>
+          <SvgLinear id="sheenA" x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor="#8E86F2" />
+            <Stop offset="0.55" stopColor="#5F63E6" />
+            <Stop offset="1" stopColor="#6A8FEA" />
+          </SvgLinear>
+          <SvgLinear id="sheenB" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.42} />
+            <Stop offset="0.5" stopColor="#FFFFFF" stopOpacity={0.06} />
+            <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
+          </SvgLinear>
+        </Defs>
+        <Rect x="0" y="0" width="100" height="100" fill="url(#sheenA)" />
+        <Rect x="0" y="0" width="100" height="100" fill="url(#sheenB)" />
+      </Svg>
+    </View>
+  );
+}
+
 export function Glass({ style, strong, children, ...rest }) {
   return <View {...rest} style={[st.glass, strong && { backgroundColor: C.cardStrong }, style]}>{children}</View>;
 }
@@ -33,6 +58,7 @@ export function Chip({ label, icon, onPress, active, style, small, danger, acces
   return (
     <Press onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel || label}
       style={[st.chip, small && { height: 30, paddingHorizontal: 11 }, active && st.ink, style]}>
+      {active ? <Sheen r={small ? 15 : 19} /> : null}
       {icon ? <Icon name={icon} size={small ? 13 : 15} color={fg} stroke={2} /> : null}
       {label ? <Txt w="b" style={{ fontSize: small ? 12 : 13, color: fg }}>{label}</Txt> : null}
     </Press>
@@ -45,6 +71,7 @@ export function Btn({ label, icon, onPress, kind = 'ink', style, disabled }) {
   return (
     <Press onPress={disabled ? undefined : onPress} accessibilityRole="button" accessibilityLabel={label}
       style={[st.btn, ink && st.ink, kind === 'ghost' && { backgroundColor: C.ghost }, kind === 'soft' && st.chipBg, kind === 'danger' && { backgroundColor: C.imp }, disabled && { opacity: 0.4 }, style]}>
+      {ink ? <Sheen r={((style && StyleSheet.flatten(style).borderRadius) || 19)} /> : null}
       {icon ? <Icon name={icon} size={15} color={fg} stroke={2.1} /> : null}
       <Txt w="b" style={{ fontSize: 13, color: fg }}>{label}</Txt>
     </Press>
@@ -52,9 +79,17 @@ export function Btn({ label, icon, onPress, kind = 'ink', style, disabled }) {
 }
 
 export function IconBtn({ name, onPress, label, size = 44, ink, color }) {
+  if (!ink && !color && C.glass && GLASS_IC[name]) {
+    return (
+      <Press onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+        <Image source={GLASS_IC[name]} style={{ width: size * 1.08, height: size * 1.08 }} resizeMode="contain" />
+      </Press>
+    );
+  }
   return (
     <Press onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
       style={[{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center' }, ink ? st.ink : st.chipBg]}>
+      {ink ? <Sheen r={size / 2} /> : null}
       <Icon name={name} size={size * 0.42} color={color || (ink ? '#FFFFFF' : C.text)} stroke={2} />
     </Press>
   );
@@ -141,9 +176,9 @@ function shade(hex, k) {
  * Ikon-flis i glass-stil (samme uttrykk som «ferdig»-haken): lys glassflate tonet i fargen,
  * glans øverst til venstre, tynn kant og ikonet i en dyp utgave av fargen.
  */
-export function Tile({ icon, color, size = 34, solid, flat }) {
+export function Tile({ icon, color, size = 34, solid, flat, src }) {
   const r = size * 0.32;
-  const glass = !solid && !flat && GLASS_IC[icon];
+  const glass = (src && C.glass) ? src : !solid && !flat && C.glass && GLASS_IC[icon];
   if (glass) {
     return <Image source={glass} style={{ width: size * 1.12, height: size * 1.12, margin: -size * 0.06 }} resizeMode="contain" />;
   }
@@ -243,11 +278,13 @@ export function RangeSlider({ min, max, step = 15, low, high, minGap = 60, onCha
 
 export function Ring({ size = 56, stroke = 6, pct = 0, color = C.accent, track = C.faint, children }) {
   const r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  const g = C.glass;
   return (
     <View style={{ width: size, height: size }}>
       <Svg width={size} height={size} style={{ transform: [{ rotate: '-90deg' }] }}>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={stroke} fill="none" />
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round"
+        {g ? <Defs><SvgLinear id="ringG" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#F4B496" /><Stop offset="0.5" stopColor="#A99BEA" /><Stop offset="1" stopColor="#6F86EC" /></SvgLinear></Defs> : null}
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={g ? (C.dark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.75)') : track} strokeWidth={stroke} fill="none" />
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={g ? 'url(#ringG)' : color} strokeWidth={stroke} fill="none" strokeLinecap="round"
           strokeDasharray={c + ' ' + c} strokeDashoffset={c * (1 - Math.max(0, Math.min(1, pct)))} />
       </Svg>
       <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>{children}</View>
@@ -434,7 +471,7 @@ export function syncStyles() { Object.assign(st, StyleSheet.create({
   glass: { backgroundColor: C.card, borderColor: C.cardBorder, borderWidth: 1, borderRadius: 22 },
   chip: { height: 38, paddingHorizontal: 14, borderRadius: 19, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: C.chip, borderWidth: 1, borderColor: C.cardBorder },
   chipBg: { backgroundColor: C.chip, borderWidth: 1, borderColor: C.cardBorder },
-  ink: { backgroundColor: C.ink, borderColor: C.ink, ...solidShadow },
+  ink: C.glass ? { backgroundColor: '#6266E6', borderColor: 'rgba(255,255,255,0.55)', borderWidth: 1, shadowColor: '#5B5FE0', shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 5 } : { backgroundColor: C.ink, borderColor: C.ink, ...solidShadow },
   btn: { height: 38, paddingHorizontal: 15, borderRadius: 19, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   field: { backgroundColor: C.field, borderRadius: 18, borderWidth: 1, borderColor: C.ghost },
   stepBtn: { width: 42, height: 42, borderRadius: 14, backgroundColor: C.ghost, alignItems: 'center', justifyContent: 'center' },

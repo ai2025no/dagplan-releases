@@ -190,6 +190,11 @@ export function SettingsSheet() {
       {page === 'look' ? (
       <Group>
         <ThemePreview S={S} />
+        <View style={{ paddingTop: 12, gap: 8 }}>
+          <Txt w="s" style={{ fontSize: 14.5 }}>Design</Txt>
+          <Segmented small value={S.design || 'glass'} onChange={v => set('design', v)} options={[['glass', 'Glass (3D)'], ['classic', 'Klassisk']]} />
+          <Txt style={{ fontSize: 12, color: C.muted }}>{(S.design || 'glass') === 'glass' ? 'Frostet glass, 3D-ikoner og gradienter i hele appen.' : 'Det enkle, flate designet fra før.'}</Txt>
+        </View>
         <View style={{ paddingVertical: 12, gap: 10 }}>
           <Txt w="s" style={{ fontSize: 14.5 }}>Fargetema</Txt>
           <View style={{ flexDirection: 'row', gap: 8 }}>

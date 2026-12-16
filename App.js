@@ -54,7 +54,7 @@ function Shell() {
   const scheme = useColorScheme();
   if (state) {
     const tm = state.settings.theme || 'light';
-    if (applyTheme(tm === 'dark' || (tm === 'auto' && scheme === 'dark'), state.settings.palette)) syncStyles();
+    if (applyTheme(tm === 'dark' || (tm === 'auto' && scheme === 'dark'), state.settings.palette, state.settings.design)) syncStyles();
     applyAccent(state.settings.accent);
   }
 

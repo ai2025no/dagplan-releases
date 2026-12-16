@@ -8,7 +8,7 @@ export const DEFAULT_SETTINGS = {
   breaks: true, energy: 'morning', evening: true, eveningAt: 1230, review: true, reviewAt: 960,
   forgot: true, soon: true, haptics: true,
   density: 'compact', hideDone: false, tasksOnly: false,
-  accent: 'indigo', bgMode: 'auto',
+  accent: 'indigo', bgMode: 'auto', design: 'glass',
   focusAlarm: 'alarm', focusHalf: false, focusFive: true, focusOpen: false, focusLen: 'task', focusAutoNext: true, focusLenV: 2, autoUpdate: true, focusSound: 'off', focusVolume: 0.6, theme: 'light',
   morning: true, weekReview: true, weekReviewAt: 1080, weekView: 'cards', learn: true,
   askTime: false, fridayBuffer: false, fridayBufferMin: 120, blocks: [], focusGoal: 240, pauseNudge: true, lockNotice: true,
