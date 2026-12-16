@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, LayoutAnimation, PanResponder, View } from 'react-native';
 import { C, habitHue, projHue, solidShadow } from '../theme';
 import Icon from '../components/Icon';
-import { Btn, Chip, Press, Sheet, Txt, st } from '../components/ui';
+import { Btn, Chip, Press, Sheet, Txt, st, Tile } from '../components/ui';
 import { celebrate } from '../components/Celebrate';
 import { useStore } from '../store';
 import { useNav } from '../nav';
@@ -180,7 +180,7 @@ export function WeekReviewSheet() {
           ['timer', '#4F5BEA', fmtDur(W.focusMin), 'fokus', <Delta key="b" v={Math.round(W.focusMin - Pv.focusMin)} unit="dur" />],
           ['habit', '#CF8217', W.habitPct == null ? '–' : W.habitPct + '%', 'vaner', W.habitPct == null || Pv.habitPct == null ? null : <Delta key="c" v={W.habitPct - Pv.habitPct} unit=" p.p." />]].map(([ic, col, v, l, delta]) => (
           <View key={l} style={[st.glass, { flex: 1, padding: 12, borderRadius: 18, gap: 3 }]}>
-            <View style={{ width: 24, height: 24, borderRadius: 8, backgroundColor: col, alignItems: 'center', justifyContent: 'center', marginBottom: 2 }}><Icon name={ic} size={13} color="#FFFFFF" stroke={2.4} /></View>
+            <Tile icon={ic} color={col} size={24} />
             <Txt w="x" style={{ fontSize: 19, letterSpacing: -0.4 }}>{v}</Txt>
             <Txt style={{ fontSize: 11.5, color: C.muted }}>{l}</Txt>
             {delta}
@@ -236,7 +236,7 @@ export function WeekReviewSheet() {
             const hc = habitHue(h);
             return (
               <View key={h.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={{ width: 22, height: 22, borderRadius: 7, backgroundColor: hc.c, alignItems: 'center', justifyContent: 'center' }}><Icon name={h.icon || 'leaf'} size={12} color="#FFFFFF" stroke={2.3} /></View>
+                <Tile icon={h.icon || 'leaf'} color={hc.c} size={22} />
                 <Txt w="s" numberOfLines={1} style={{ flex: 1, fontSize: 13 }}>{h.name}</Txt>
                 <View style={{ flexDirection: 'row', gap: 3 }}>
                   {Array.from({ length: h.on }).map((_, i) => <View key={i} style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: i < h.done ? hc.c : hc.soft }} />)}

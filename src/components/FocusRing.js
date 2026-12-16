@@ -23,9 +23,11 @@ export default function FocusRing({ size, stroke = 12, pct, color, total, onDrag
       if (a < 0) a += 2 * Math.PI;
       return a / (2 * Math.PI);
     };
+    // Bare prikken i enden av buen kan dras – resten av ringen er et vanlig trykk (pause/start)
     const nearRing = (x, y) => {
-      const d = Math.hypot(x - size / 2, y - size / 2);
-      return d > R - 34 && d < R + 40;
+      const p = Math.max(0, Math.min(1, ref.current.pct || 0)), a = p * 2 * Math.PI;
+      const kx = size / 2 + R * Math.sin(a), ky = size / 2 - R * Math.cos(a);
+      return Math.hypot(x - kx, y - ky) < 30;
     };
     const step = () => { const t = ref.current.total || 1; return t > 7200 ? 300 : 60; }; // hele minutter (5 min for lange økter)
     const apply = (x, y, first) => {
@@ -48,9 +50,15 @@ export default function FocusRing({ size, stroke = 12, pct, color, total, onDrag
       onStartShouldSetPanResponderCapture: e => !!ref.current.onDragEnd && nearRing(e.nativeEvent.locationX, e.nativeEvent.locationY),
       onMoveShouldSetPanResponderCapture: () => false,
       onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: e => { ref.current.last = ref.current.pct; ref.current.sec = null; apply(e.nativeEvent.locationX, e.nativeEvent.locationY, false); haptic('light'); },
-      onPanResponderMove: e => apply(e.nativeEvent.locationX, e.nativeEvent.locationY, false),
-      onPanResponderRelease: () => { const s = ref.current.sec; setDrag(null); if (s != null && ref.current.onDragEnd) ref.current.onDragEnd(s); haptic('medium'); },
+      onPanResponderGrant: e => { ref.current.last = ref.current.pct; ref.current.sec = null; ref.current.x0 = e.nativeEvent.locationX; ref.current.y0 = e.nativeEvent.locationY; ref.current.live = false; haptic('light'); const p0 = Math.max(0, Math.min(1, ref.current.pct || 0)); setDrag(p0); if (ref.current.onDrag) ref.current.onDrag(Math.round(p0 * (ref.current.total || 0))); },
+      onPanResponderMove: e => {
+        const { locationX: x, locationY: y } = e.nativeEvent;
+        // Ikke hopp: tiden endres først når fingeren faktisk har flyttet seg litt
+        if (!ref.current.live && Math.hypot(x - ref.current.x0, y - ref.current.y0) < 10) return;
+        ref.current.live = true;
+        apply(x, y, false);
+      },
+      onPanResponderRelease: () => { const s = ref.current.sec; setDrag(null); if (s != null && ref.current.live && ref.current.onDragEnd) { ref.current.onDragEnd(s); haptic('medium'); } else if (ref.current.onDrag) ref.current.onDrag(null); },
       onPanResponderTerminate: () => setDrag(null)
     });
   }, [size]);

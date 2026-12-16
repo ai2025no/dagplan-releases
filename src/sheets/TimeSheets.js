@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { LayoutAnimation, Share, TextInput, View } from 'react-native';
 import { C, F, HUES, projHue } from '../theme';
 import Icon from '../components/Icon';
-import { Btn, Chip, DurationPicker, Press, Segmented, Sheet, Stepper, Txt, st } from '../components/ui';
+import { Btn, Chip, DurationPicker, Press, Segmented, Sheet, Stepper, Txt, st, Tile } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { planDay } from '../logic/plan';
@@ -151,7 +151,7 @@ export function MonthReportSheet() {
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {[['check', '#2E9670', String(R.done), 'oppgaver'], ['clock', '#4F5BEA', fmtDur(R.worked), 'arbeid'], ['timer', '#8A50D6', fmtDur(R.focus), 'fokus']].map(([ic, c, v, l]) => (
           <View key={l} style={[st.glass, { flex: 1, padding: 12, borderRadius: 18, gap: 3 }]}>
-            <View style={{ width: 24, height: 24, borderRadius: 8, backgroundColor: c, alignItems: 'center', justifyContent: 'center' }}><Icon name={ic} size={13} color="#FFFFFF" stroke={2.4} /></View>
+            <Tile icon={ic} color={c} size={24} />
             <Txt w="x" style={{ fontSize: 18 }}>{v}</Txt>
             <Txt style={{ fontSize: 11.5, color: C.muted }}>{l}</Txt>
           </View>

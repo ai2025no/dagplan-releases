@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Animated, AppState, Easing, Linking, PanResponder, Platform, Pressable, Share, Text as RNText, UIManager, Vibration, View, useColorScheme } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts, Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold } from '@expo-google-fonts/manrope';
 import { StoreProvider, useStore } from './src/store';
@@ -29,7 +29,7 @@ import { CURRENT, checkUpdate, fetchOta } from './src/native/update';
 import { pauseSound, playSfx, playSound, setVolume } from './src/native/sound';
 import { cancelNudge, hideOngoing, scheduleNudge, showOngoing } from './src/native/notify';
 import { C, applyAccent, applyTheme, paletteOf, projHue } from './src/theme';
-import { syncStyles } from './src/components/ui';
+import { rememberInsets, syncStyles } from './src/components/ui';
 import Onboarding from './src/screens/Onboarding';
 import Celebrate from './src/components/Celebrate';
 import { TABS } from './src/nav';
@@ -49,6 +49,7 @@ const SCREENS = { day: DayScreen, week: WeekScreen, focus: FocusScreen, habits: 
 
 function Shell() {
   const { state, events, setEvents, A } = useStore();
+  rememberInsets(useSafeAreaInsets());
   const nav = useNav();
   const scheme = useColorScheme();
   if (state) {

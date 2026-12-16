@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient as SvgLinear, RadialGradient as SvgRadial, Rect, Stop } from 'react-native-svg';
 import { Animated, Easing, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { IMG } from '../assets';
-import Svg, { Circle } from 'react-native-svg';
+import { Circle } from "react-native-svg";
 import { C, F, solidShadow } from '../theme';
 import Icon from './Icon';
 import { haptic } from '../native/haptics';
@@ -129,10 +130,48 @@ export function Swatches({ colors, value, onChange, size = 34 }) {
 }
 
 /** Ikon i en farget, myk firkant – gir fargeklatter i lister. */
-export function Tile({ icon, color, size = 34 }) {
+/** Mørkere utgave av en farge (til ikonet i glass-flisene). */
+function shade(hex, k) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return hex;
+  const n = parseInt(m[1], 16), f = c => Math.max(0, Math.min(255, Math.round(c * k)));
+  return '#' + [f((n >> 16) & 255), f((n >> 8) & 255), f(n & 255)].map(v => v.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Ikon-flis i glass-stil (samme uttrykk som «ferdig»-haken): lys glassflate tonet i fargen,
+ * glans øverst til venstre, tynn kant og ikonet i en dyp utgave av fargen.
+ */
+export function Tile({ icon, color, size = 34, solid }) {
+  const r = size * 0.32;
+  if (solid) {
+    return (
+      <View style={{ width: size, height: size, borderRadius: r, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name={icon} size={size * 0.5} color="#FFFFFF" stroke={2.2} />
+      </View>
+    );
+  }
+  const id = 't' + String(color).replace(/[^0-9a-z]/gi, '') + (C.dark ? 'd' : 'l');
   return (
-    <View style={{ width: size, height: size, borderRadius: size * 0.32, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name={icon} size={size * 0.5} color="#FFFFFF" stroke={2.2} />
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', shadowColor: color, shadowOpacity: 0.28, shadowRadius: size * 0.18, shadowOffset: { width: 0, height: size * 0.08 }, elevation: 2, borderRadius: r }}>
+      <Svg width={size} height={size} style={{ position: 'absolute' }}>
+        <Defs>
+          <SvgLinear id={id + 'a'} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={C.dark ? '#FFFFFF' : '#FFFFFF'} stopOpacity={C.dark ? 0.22 : 0.97} />
+            <Stop offset="1" stopColor={color} stopOpacity={C.dark ? 0.55 : 0.34} />
+          </SvgLinear>
+          <SvgLinear id={id + 'b'} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.9} />
+            <Stop offset="1" stopColor={color} stopOpacity={0.55} />
+          </SvgLinear>
+          <SvgRadial id={id + 'c'} cx="0.3" cy="0.18" rx="0.55" ry="0.35">
+            <Stop offset="0" stopColor="#FFFFFF" stopOpacity={C.dark ? 0.35 : 0.85} />
+            <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
+          </SvgRadial>
+        </Defs>
+        <Rect x="0.75" y="0.75" width={size - 1.5} height={size - 1.5} rx={r} fill={'url(#' + id + 'a)'} stroke={'url(#' + id + 'b)'} strokeWidth={1.5} />
+        <Rect x={size * 0.1} y={size * 0.06} width={size * 0.8} height={size * 0.46} rx={r * 0.8} fill={'url(#' + id + 'c)'} />
+      </Svg>
+      <Icon name={icon} size={size * 0.5} color={C.dark ? '#FFFFFF' : shade(color, 0.82)} stroke={2.3} />
     </View>
   );
 }
@@ -246,8 +285,13 @@ export function Background({ name = 'default' }) {
  * Mens innholdet står øverst styres scrollingen av gesten (så vi kan skille «lukk» fra «scroll»);
  * så snart du har scrollet ned, tar den vanlige, native scrollingen over.
  */
+// Inne i et Modal-vindu måles navigasjonslinja ofte til 0. Vi husker målet fra hovedvinduet og bruker det største.
+const LAST_INSETS = { bottom: 0 };
+export function rememberInsets(i) { if (i && i.bottom > LAST_INSETS.bottom) LAST_INSETS.bottom = i.bottom; }
+
 export function Sheet({ visible, onClose, children, title, onSwipeH, header }) {
   const insets = useSafeAreaInsets();
+  const navBar = Math.max(insets.bottom, LAST_INSETS.bottom, 16);
   const y = useRef(new Animated.Value(800)).current;
   const x = useRef(new Animated.Value(0)).current;
   const [show, setShow] = useState(visible);
@@ -338,7 +382,7 @@ export function Sheet({ visible, onClose, children, title, onSwipeH, header }) {
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Lukk" />
       </Animated.View>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'flex-end' }} pointerEvents="box-none">
-        <Animated.View {...pan.panHandlers} style={[st.sheet, { transform: [{ translateY: y }, { translateX: x }] }]}>
+        <Animated.View {...pan.panHandlers} style={[st.sheet, { paddingBottom: navBar, transform: [{ translateY: y }, { translateX: x }] }]}>
           <View {...headPan.panHandlers} style={{ paddingBottom: 4 }}>
             <View style={st.grabber} />
             {header || null}
@@ -349,7 +393,7 @@ export function Sheet({ visible, onClose, children, title, onSwipeH, header }) {
             onScrollEndDrag={atRest} onMomentumScrollEnd={atRest}
             onLayout={e => { g.viewH = e.nativeEvent.layout.height; measure(); }}
             onContentSizeChange={(w, h) => { g.contentH = h; measure(); }}
-            contentContainerStyle={{ paddingBottom: 30 + Math.max(insets.bottom, 24), paddingTop: 8, gap: 14 }}>
+            contentContainerStyle={{ paddingBottom: 28, paddingTop: 8, gap: 14 }}>
             {children}
           </ScrollView>
         </Animated.View>

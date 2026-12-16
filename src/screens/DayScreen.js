@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, Image, LayoutAnimation, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, TAB_H, projHue } from '../theme';
@@ -6,7 +6,7 @@ import Icon from '../components/Icon';
 import TaskRow from '../components/TaskRow';
 import Composer from '../components/Composer';
 import { celebrate } from '../components/Celebrate';
-import { Btn, Chip, FadeIn, Glass, IconBtn, Label, Press, Ring, Txt, st } from '../components/ui';
+import { Btn, Chip, FadeIn, Glass, IconBtn, Label, Press, Ring, Txt, st, Tile } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { buildRows, planDay, visibleOrder } from '../logic/plan';
@@ -70,6 +70,7 @@ export default function DayScreen() {
       const L = layouts.current[id] || { y: 0, h: 60 };
       const wasSmart = !!P.D.smart;
       A.materialize(key);
+      measureList();
       dragRef.current = { id, startY: L.y, natY: L.y, h: L.h, scroll0: scrollY.current, dy: 0, zone: null, moved: false, wasSmart };
       dragY.setValue(0);
       zoneTop.current = 99999;
@@ -81,8 +82,10 @@ export default function DayScreen() {
       d.dy = dy; d.moved = true;
       const sc = scrollY.current - d.scroll0;
       dragY.setValue(dy + sc - (d.natY - d.startY));
+      d.px = px; d.py = py;
+      startAuto();
       const W = Dimensions.get('window').width;
-      const zone = py > zoneTop.current ? (px < W / 3 ? 'next' : px < (2 * W) / 3 ? 'inbox' : 'del') : null;
+      const zone = py > zoneTop.current ? ['prev', 'next', 'inbox', 'del'][Math.max(0, Math.min(3, Math.floor((px / W) * 4)))] : null;
       if (zone !== d.zone) { d.zone = zone; setDrag({ id: d.id, zone }); if (zone) haptic('select'); }
       if (zone) return;
       const center = d.startY + dy + sc + d.h / 2;
@@ -94,6 +97,7 @@ export default function DayScreen() {
       if (n.join() !== ids.join()) { A.reorder(key, n); haptic('select'); }
     },
     end() {
+      stopAuto();
       const d = dragRef.current; dragRef.current = null;
       setDrag(null);
       Animated.spring(dragY, { toValue: 0, useNativeDriver: true, damping: 18, stiffness: 220 }).start();
@@ -101,14 +105,43 @@ export default function DayScreen() {
       if (d.zone === 'del') A.deleteTask(d.id);
       else if (d.zone === 'inbox') A.moveTask(d.id, null);
       else if (d.zone === 'next') A.moveTask(d.id, key === today ? tomorrow : addDays(key, 1));
+      else if (d.zone === 'prev') A.moveTask(d.id, addDays(key, -1));
       else if (d.moved) setTimeout(() => { const P2 = planDay(stRef.current, key, { events }); say('Oppdatert · ferdig ' + clock(P2.end), true); haptic('light'); }, 30);
     },
     cancel() {
+      stopAuto();
       const d = dragRef.current; dragRef.current = null;
       setDrag(null); dragY.setValue(0);
       if (d && d.wasSmart) A.setDay(key, { smart: true });
     }
   };
+  // Auto-rulling: når du drar en oppgave mot toppen eller bunnen av lista, ruller den av seg selv
+  const listRef = useRef(null);
+  const listBox = useRef({ top: 0, bottom: 0, viewH: 0, contentH: 0 });
+  const autoT = useRef(null);
+  const apiRef = useRef(null); apiRef.current = dragApi;
+  const measureList = () => { if (listRef.current && listRef.current.measureInWindow) listRef.current.measureInWindow((x, y, w, h) => { listBox.current.top = y; listBox.current.bottom = y + h; listBox.current.viewH = h; }); };
+  function startAuto() {
+    if (autoT.current) return;
+    autoT.current = setInterval(() => {
+      const d = dragRef.current; if (!d || d.py == null || d.zone) return;
+      const B = listBox.current, EDGE = 110;
+      const bottom = Math.min(B.bottom, zoneTop.current - 6);
+      let v = 0;
+      if (d.py < B.top + EDGE) v = -Math.ceil(22 * Math.min(1, (B.top + EDGE - d.py) / EDGE));
+      else if (d.py > bottom - EDGE) v = Math.ceil(22 * Math.min(1, (d.py - (bottom - EDGE)) / EDGE));
+      if (!v) return;
+      const max = Math.max(0, B.contentH - B.viewH);
+      const ny = Math.max(0, Math.min(max, scrollY.current + v));
+      if (ny === scrollY.current) return;
+      scrollY.current = ny;
+      if (listRef.current) listRef.current.scrollTo({ y: ny, animated: false });
+      apiRef.current.move(d.dy, d.px, d.py);
+    }, 16);
+  }
+  function stopAuto() { if (autoT.current) { clearInterval(autoT.current); autoT.current = null; } }
+  useEffect(() => stopAuto, []);
+
   const onRowLayout = (id, y, h) => {
     layouts.current[id] = { y, h };
     const d = dragRef.current;
@@ -286,12 +319,12 @@ export default function DayScreen() {
         </ScrollView>
       ) : null}
 
-      <ScrollView style={{ flex: 1, marginTop: 8 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 20 }}
+      <ScrollView ref={listRef} onLayout={measureList} onContentSizeChange={(w, h) => { listBox.current.contentH = h; }} style={{ flex: 1, marginTop: 8 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 20 }}
         scrollEnabled={!drag} onScroll={e => { scrollY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} keyboardShouldPersistTaps="handled">
         {banners.length && density !== 'detail' && !clean ? (
           <Press scale={0.98} onPress={() => anim(() => setShowBanners(v => !v))} accessibilityLabel="Vis varsler"
             style={[st.chipBg, { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 18, marginBottom: 10 }]}>
-            {banners[0].img ? <Image source={banners[0].img} style={{ width: 26, height: 26 }} /> : <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: banners[0].tone, alignItems: 'center', justifyContent: 'center' }}><Icon name={banners[0].icon} size={12} color="#FFFFFF" stroke={2.4} /></View>}
+            {banners[0].img ? <Image source={banners[0].img} style={{ width: 26, height: 26 }} /> : <Tile icon={banners[0].icon} color={banners[0].tone} size={22} />}
             <Txt w="b" numberOfLines={1} style={{ flex: 1, fontSize: 13 }}>{banners[0].title}</Txt>
             {banners.length > 1 ? <Txt w="b" style={{ fontSize: 12, color: C.muted }}>+{banners.length - 1}</Txt> : null}
             <Icon name={showBanners ? 'up' : 'down'} size={15} color={C.muted} />
@@ -300,7 +333,7 @@ export default function DayScreen() {
         {bannerList.map((b, i) => (
           <FadeIn key={b.k} delay={i * 40}>
             <Glass style={{ padding: 14, flexDirection: 'row', gap: 12, marginBottom: 10 }}>
-              {b.img ? <Image source={b.img} style={{ width: 48, height: 48 }} /> : <View style={{ width: 34, height: 34, borderRadius: 12, backgroundColor: b.tone, alignItems: 'center', justifyContent: 'center' }}><Icon name={b.icon} size={17} color="#FFFFFF" stroke={2.2} /></View>}
+              {b.img ? <Image source={b.img} style={{ width: 48, height: 48 }} /> : <Tile icon={b.icon} color={b.tone} size={34} />}
               <View style={{ flex: 1 }}>
                 <Txt w="b" style={{ fontSize: 14 }}>{b.title}</Txt>
                 <Txt style={{ fontSize: 12.5, lineHeight: 18, color: C.muted, marginTop: 3 }}>{b.body}</Txt>
@@ -416,9 +449,7 @@ export default function DayScreen() {
               {!slim ? <Txt w="s" style={{ width: 42, paddingTop: 9, textAlign: 'right', fontSize: 12, color: C.muted }}>{r.time}</Txt> : null}
               <Press onPress={habit ? () => { const h = state.habits.find(x => x.id === r.id); if (h) { A.habitSet(h.id, key, r.done ? 0 : h.target); haptic(r.done ? 'light' : 'success'); } } : undefined}
                 style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7, paddingHorizontal: 10, borderRadius: 15, backgroundColor: C.glassLo, borderWidth: 1, borderColor: C.cardBorder }}>
-                <View style={{ width: 24, height: 24, borderRadius: 8, backgroundColor: tint, alignItems: 'center', justifyContent: 'center', opacity: habit && r.done ? 0.5 : 1 }}>
-                  <Icon name={habit && r.done ? 'check' : icon} size={13} color="#FFFFFF" stroke={2.3} />
-                </View>
+                <View style={{ opacity: habit && r.done ? 0.55 : 1 }}><Tile icon={habit && r.done ? 'check' : icon} color={tint} size={28} /></View>
                 <Txt w="s" numberOfLines={1} style={{ flex: 1, fontSize: 13.5, color: habit && r.done ? C.muted : C.text, textDecorationLine: habit && r.done ? 'line-through' : 'none' }}>{r.title}</Txt>
                 <Txt style={{ fontSize: 11.5, color: C.muted, fontVariant: ['tabular-nums'] }}>{clock(r.s)}–{clock(r.e)}</Txt>
               </Press>
@@ -480,7 +511,7 @@ export default function DayScreen() {
       {drag ? (
         <View ref={zoneRef} onLayout={() => { if (zoneRef.current && zoneRef.current.measureInWindow) zoneRef.current.measureInWindow((x, y) => { zoneTop.current = y; }); }}
           style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingVertical: 8 }}>
-          {[['next', key === today ? 'Til i morgen' : 'Neste dag', 'move'], ['inbox', 'Innboks', 'inbox'], ['del', 'Slett', 'trash']].map(([z, l, ic]) => {
+          {[['prev', key === today ? 'I går' : 'Forrige dag', 'chevL'], ['next', key === today ? 'I morgen' : 'Neste dag', 'chevR'], ['inbox', 'Innboks', 'inbox'], ['del', 'Slett', 'trash']].map(([z, l, ic]) => {
             const on = drag.zone === z;
             return (
               <View key={z} style={[{ flex: 1, height: 92, borderRadius: 22, alignItems: 'center', justifyContent: 'center', gap: 7, borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.gap, backgroundColor: C.chip },

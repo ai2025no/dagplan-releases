@@ -195,7 +195,7 @@ export default function FocusScreen() {
         <Animated.View style={{ opacity: breath }}>
           <FocusRing size={SIZE} pct={dragSec != null ? dragSec / total : pct} color={col} total={total}
             onDrag={setDragSec} onDragEnd={isBreak ? null : sec => { setDragSec(null); A.focusSetElapsed(sec); }}>
-            <Press onPress={ringTap} accessibilityLabel={f.running ? 'Pause' : 'Start'} style={{ alignItems: 'center', justifyContent: 'center', width: SIZE - 80, height: SIZE - 80, borderRadius: SIZE }}>
+            <Press onPress={ringTap} scale={0.98} accessibilityLabel={f.running ? 'Pause' : 'Start'} style={{ alignItems: 'center', justifyContent: 'center', width: SIZE - 20, height: SIZE - 20, borderRadius: SIZE }}>
               {!f.running && !started && !isBreak && dragSec == null ? <Image source={IMG.ill.focus} style={{ width: 46, height: 46, marginBottom: 2 }} /> : null}
               <Txt w="x" style={{ fontSize: big ? 46 : 58, letterSpacing: big ? -1.6 : -2.4, fontVariant: ['tabular-nums'] }}>{fmtClock(dragSec != null ? total - dragSec : remain)}</Txt>
               <Txt style={{ fontSize: 13, color: dragSec != null ? col : C.muted, marginTop: 2 }}>{dragSec != null ? 'brukt ' + fmtClock(dragSec) + ' – slipp for å lagre' : f.running ? 'av ' + fmtDur(f.len) + ' · ferdig ' + clock(new Date(now + remain * 1000).getHours() * 60 + new Date(now + remain * 1000).getMinutes()) : started ? 'pauset · trykk for å fortsette' : 'trykk for å starte'}</Txt>
