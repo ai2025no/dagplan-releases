@@ -1,20 +1,21 @@
 {
-  "build": 24,
-  "date": "2026-12-15",
-  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk?v=24",
+  "build": 25,
+  "date": "2026-12-16",
+  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk?v=25",
   "runtime": "rd8c1bcfa73f4",
   "ota": false,
   "notes": [
-    "Dra i fokus-ringen for å sette hvor mye tid du har brukt",
-    "Dobbelttrykk på klokka i Fokus for fullskjerm uten knapper",
-    "Nedtelling på låseskjermen med Pause og Ferdig (Live-varsel på nyere Android)",
-    "Dobbelttrykk på «I dag» for en ren visning uten dagstripe og knapper",
-    "Innboks-knapp med tall på Dag, og ny kompakt innboks",
-    "Tidslogg og brukt tid: dra-linje, og trykk på tallet for å skrive inn tiden",
-    "Velg hvilke oppgaver som skal flyttes når noe henger igjen eller dagen er for full",
-    "Ugjorte oppgaver flyttes automatisk til neste dag og legges øverst",
-    "Ny ukeoversikt med søyler per dag i stedet for tidslinjen",
-    "Innstillinger delt i kategorier, med forhåndsvisning av utseendet",
-    "Brettet ut Fold: større ring, sentrert innhold og innboks ved siden av dagen"
+    "Trykk midt i ringen for pause eller start – alltid",
+    "Dra i ringen for å justere hvor mye tid du har brukt",
+    "Dobbelttrykk hvor som helst på tomt område i Fokus for fullskjerm",
+    "Nullstill en eller flere dager – eller alle unntatt noen – fra Dag-menyen, eller hold på en dag",
+    "Nedtelling på låseskjermen med Pause og Ferdig",
+    "Dobbelttrykk på «I dag» for ren visning uten knapper",
+    "Tidslogg og brukt tid med dra-linje – trykk på tallet for å skrive inn",
+    "Ugjorte oppgaver flyttes øverst neste dag, og du velger hvilke som skal hvor",
+    "Innboks-knapp med tall på Dag-skjermen",
+    "Ny ukeoversikt med søyler per dag",
+    "Innstillinger i kategorier med forhåndsvisning av utseendet",
+    "Ark går ikke lenger under navigasjonsknappene på telefonen"
   ]
 }
