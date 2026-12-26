@@ -1,7 +1,8 @@
 import { liveRemain } from './focus';
 import { projHue } from '../theme';
-import { addDays, clock, dkey, fmtDur, nowMin, todayKey } from './dates';
+import { addDays, clock, dkey, dow, fmtDur, holiday, nowMin, todayKey } from './dates';
 import { repeatMatches } from './parse';
+import { activityFor } from './activity';
 
 export const DEFAULT_SETTINGS = {
   start: 480, end: 960, lunch: true, lunchAt: 690, cal: true, buffer: false,
@@ -12,11 +13,21 @@ export const DEFAULT_SETTINGS = {
   focusAlarm: 'alarm', focusHalf: false, focusFive: true, focusOpen: false, focusLen: 'task', focusAutoNext: true, focusLenV: 2, autoUpdate: true, focusSound: 'off', focusVolume: 0.6, theme: 'light',
   morning: true, weekReview: true, weekReviewAt: 1080, weekView: 'cards', learn: true,
   askTime: false, fridayBuffer: false, fridayBufferMin: 120, blocks: [], focusGoal: 240, pauseNudge: true, lockNotice: true,
-  palette: 'frost', sfx: true, realityCheck: true, waitDays: 3
+  palette: 'frost', sfx: true, realityCheck: true, waitDays: 3, workDays: [1, 2, 3, 4, 5], holidays: true, zones: false, privFrom: 1020, privTo: 1320, quietDays: 10
 };
+
+/** Er dette en arbeidsdag? Helg, røde dager og dager du har tatt fri er det ikke. */
+export function isWorkDay(state, key) {
+  const S = state.settings || {}, D = (state.days || {})[key] || {};
+  if (D.off) return false;
+  if (D.work) return true;
+  return (S.workDays || [1, 2, 3, 4, 5]).indexOf(dow(key)) >= 0 && !(S.holidays !== false && holiday(key));
+}
 
 export function dayCfg(state, key) {
   const S = state.settings;
+  // Fridag: romslig ramme, ingen lunsj eller arbeidsslutt å måle mot
+  if (!isWorkDay(state, key)) return Object.assign({ s: Math.min(600, Math.max(S.start, 540)), e: 1320, smart: false, rest: true }, (state.days || {})[key] || {});
   let e = S.end;
   // Buffer-fredag: hold fredag ettermiddag ledig til det som sklir
   if (S.fridayBuffer && new Date(key + 'T12:00:00').getDay() === 5) e = Math.max(S.start + 120, S.end - (S.fridayBufferMin || 120));
@@ -53,6 +64,12 @@ function orderDeps(list) {
   return out;
 }
 
+// Aktiviteter som nesten alltid er privatliv. Brukes bare når «Skill jobb og privat» er på, og ditt eget valg vinner.
+const PRIV = {}; 'dog cat paw family kids partner friends visit birthday party wedding holiday xmas church pray bible cook meal groceries laundry clean shower haircut dentist doctor vaccine pill gym run walk hike yoga swim bike ski padel tennis football handball volleyball hockey floorball basketball golf canoe fishing camping cabin beach cinema concert theater gaming boardgame garden snow plant sleep meditate journal home'.split(' ').forEach(k => { PRIV[k] = true; });
+export const looksPrivate = t => !t.project && !!PRIV[activityFor(t.title)];
+/** Privat eller jobb? Oppgavens eget valg vinner, så prosjektets, så det teksten handler om. */
+export const zoneOf = (state, t) => (!state.settings.zones ? 'jobb' : t.zone || ((state.projects || {})[t.project] || {}).zone || (looksPrivate(t) ? 'privat' : 'jobb'));
+
 export function dayTasks(state, key) {
   return state.tasks.filter(t => t.date === key && !t.repeat).sort((a, b) => (a.order || 0) - (b.order || 0));
 }
@@ -62,6 +79,7 @@ export function habitTarget(h, key) { const o = (h.tgs || []).find(x => key <= x
 export function habitDone(h, key) { return ((h.log || {})[key] || 0) >= habitTarget(h, key); }
 export function habitOn(h, key) { if (h.off && h.off.indexOf(key) >= 0) return false; return h.repeat ? repeatMatches(h.repeat, key) : true; }
 
+const nextOf = (o, now) => o.find(t => t.running) || o.find(t => t.e > now) || o[0] || null;
 const ceil5 = m => Math.ceil(m / 5) * 5;
 const minOf = ts => { const d = new Date(ts); return d.getHours() * 60 + d.getMinutes(); };
 /** Samlet lengde av overlappende tidsrom innenfor [lo, hi]. */
@@ -85,8 +103,8 @@ export function planDay(state, key, opts) {
   const isToday = key === today;
 
   let fixed = [];
-  if (S.cal) fixed = fixed.concat((opts.events || []).filter(e => e.date === key).map(e => Object.assign({ type: 'event' }, e)));
-  if (S.lunch) fixed.push({ s: S.lunchAt, e: S.lunchAt + 30, title: 'Lunsj', src: '', type: 'lunch' });
+  if (S.cal) fixed = fixed.concat((opts.events || []).filter(e => e.date === key && !e.allDay).map(e => Object.assign({ type: 'event' }, e)));
+  if (S.lunch && !D.rest) fixed.push({ s: S.lunchAt, e: S.lunchAt + 30, title: 'Lunsj', src: '', type: 'lunch' });
   (state.habits || []).forEach(h => {
     if (h.at != null && h.min && habitOn(h, key)) fixed.push({ s: h.at, e: h.at + h.min, title: h.name, type: 'habit', id: h.id, done: habitDone(h, key) });
   });
@@ -103,6 +121,8 @@ export function planDay(state, key, opts) {
 
   const all = dayTasks(state, key);
   const placed = [];
+  // Er noe alt gjort på oppgaven, trenger planen bare resten av tiden
+  const lenOf = t => (!t.done && t.actual > 0 ? Math.max(10, Math.ceil((t.min - t.actual) / 5) * 5) : t.min);
   // Gjort: ligger der det faktisk ble gjort
   const didHere = t => t.done && t.at == null && t.doneAt && key <= today && dkey(new Date(t.doneAt)) === key;
   let edge = 1440;
@@ -121,13 +141,14 @@ export function planDay(state, key, opts) {
     const used = Math.max(0, f.taskId === runId && f.running ? (f.len * 60 - liveRemain(f, Date.now())) / 60 : (Date.now() - tm.start) / 60000);
     const left = f.taskId === runId && f.running ? liveRemain(f, Date.now()) / 60 : Math.max(0, run.min - (run.actual || 0) - used);
     const s = Math.max(0, Math.round(now - used)), e = Math.max(s + 5, Math.round(now + left));
-    placed.push(Object.assign({}, run, { s, e, over: e > D.e && run.at == null, pinned: run.at != null, crosses: e > 1440, running: true }));
+    placed.push(Object.assign({}, run, { s, e, over: !D.rest && e > D.e && run.at == null, pinned: run.at != null, crosses: e > 1440, running: true }));
     runEnd = e;
   }
-  const rest = all.filter(t => !didHere(t) && t !== run);
+  const rest = all.filter(t => !didHere(t) && t !== run).map(t => Object.assign({}, t, { len: lenOf(t) }));
   const pinned = rest.filter(t => t.at != null);
-  const blocks = fixed.concat(pinned.map(t => ({ s: t.at, e: t.at + t.min, type: 'pin' }))).sort((a, b) => a.s - b.s);
-  let list = rest.filter(t => t.at == null);
+  const blocks = fixed.concat(pinned.map(t => ({ s: t.at, e: t.at + t.len, type: 'pin' }))).sort((a, b) => a.s - b.s);
+  const priv = D.rest ? [] : rest.filter(t => t.at == null && zoneOf(state, t) === 'privat');
+  let list = rest.filter(t => t.at == null && priv.indexOf(t) < 0);
   const from = Math.max(D.s, carryEnd, isToday ? Math.max(ceil5(now), ceil5(runEnd)) : 0);
   const pushed = isToday && from > Math.max(D.s, carryEnd);
 
@@ -144,51 +165,70 @@ export function planDay(state, key, opts) {
   list = orderDeps(list);
 
   // Tidsblokker: fyll hver blokk med oppgaver som hører til den, resten av blokka holdes av
+  const afterEnd = t => { if (!t.after) return 0; const x = pinned.find(p => p.id === t.after && !p.done); if (x) return x.at + x.len; const y = placed.find(p => p.id === t.after); return y && y.e <= 1440 ? y.e : 0; };
   const blockList = blocksFor(state, key).map(b => ({ s: b.s, e: b.e, title: b.title, project: b.project, type: 'block', id: b.id }));
   blockList.forEach(b => {
-    let c = Math.max(b.s, carryEnd, isToday ? from : 0);
+    let from0 = Math.max(b.s, carryEnd, isToday ? from : 0);
     for (const t of list.slice()) {
-      if (!blockFits(b, t)) continue;
-      const hit = blocks.find(x => x.s < c + t.min && x.e > c);
-      if (hit) { if (hit.e < b.e) c = hit.e; else break; }
-      if (c + t.min > b.e) continue;
-      placed.push(Object.assign({}, t, { s: c, e: c + t.min, over: c + t.min > D.e, pinned: false, inBlock: b.title }));
+      // «Kan ikke starte før» gjelder også inne i en blokk
+      if (!blockFits(b, t) || list.some(x => x !== t && x.id === t.after)) continue;
+      let c = Math.max(from0, afterEnd(t)), hit;
+      while (c + t.len <= b.e && (hit = blocks.find(x => x.s < c + t.len && x.e > c))) c = hit.e;
+      if (c + t.len > b.e) continue;
+      placed.push(Object.assign({}, t, { s: c, e: c + t.len, over: !D.rest && c + t.len > D.e, pinned: false, inBlock: b.title }));
       list.splice(list.indexOf(t), 1);
-      c += t.min;
+      from0 = c + t.len;
     }
     fixed.push(b);
     // En blokk som er i gang eller forbi skal ikke holde av tid som ikke kan brukes til den
     if (!isToday || now < b.s || placed.some(t => t.inBlock === b.title)) blocks.push(b);
   });
+  // Privat tid legges først, i sitt eget vindu etter jobb, og er opptatt for arbeidet
+  const pFrom = S.privFrom != null ? S.privFrom : 1020, pTo = S.privTo != null ? S.privTo : 1320;
+  let pc = Math.max(pFrom, carryEnd, isToday ? Math.max(ceil5(now), ceil5(runEnd)) : 0);
+  orderDeps(priv).forEach(t => {
+    for (let hit; (hit = blocks.find(x => x.s < pc + t.len && x.e > pc));) pc = hit.e;
+    placed.push(Object.assign({}, t, { s: pc, e: pc + t.len, over: false, pinned: false, priv: true, pushed: isToday, crosses: pc < 1440 && pc + t.len > 1440 }));
+    blocks.push({ s: pc, e: pc + t.len, type: 'priv' }); pc += t.len;
+  });
   blocks.sort((a, b) => a.s - b.s);
 
   const queue = list.slice(), breaks = [];
   const ready = t => !t.after || !queue.some(x => x.id === t.after);
+  // En oppgave som er for lang for hvert hull i dagen får gå gjennom lunsjen (lunsjen teller ikke som arbeid)
+  const hole = (t, at) => { let c = at; for (const x of blocks) { if (x.e <= c) continue; if (x.s - c >= t.len) return true; c = Math.max(c, x.e); } return D.e - c >= t.len; };
   let cur = from, cont = 0, guard = 0;
   while (queue.length && guard++ < 800) {
     const nf = blocks.find(x => x.e > cur);
     if (nf && cur >= nf.s) { if (nf.type === 'lunch') cont = 0; cur = nf.e; continue; }
     const room = nf ? nf.s - cur : Infinity;
-    const idx = D.smart ? queue.findIndex(t => t.min <= room && ready(t)) : (queue[0].min <= room ? 0 : -1);
+    // Får ikke den neste plass i hullet, tar vi den første som gjør det – ledig tid skal ikke stå tom mens dagen er full
+    let idx = queue.findIndex(t => t.len <= room && ready(t) && afterEnd(t) <= cur);
+    if (nf && nf.type === 'lunch' && room >= 30) {
+      const i = queue.findIndex(t => ready(t) && afterEnd(t) <= cur && !hole(t, cur)), t = queue[i], e = t ? cur + t.len + nf.e - nf.s : 0, nx = blocks.find(x => x !== nf && x.e > nf.s);
+      if (t && (idx < 0 || i < idx) && e <= D.e && (!nx || nx.s >= e)) { queue.splice(i, 1); placed.push(Object.assign({}, t, { s: cur, e, over: false, pinned: false, pushed, overLunch: true })); cont = 0; cur = e; continue; }
+    }
     if (idx === -1) {
       if (!nf) { queue[0] = Object.assign({}, queue[0], { after: null }); continue; } // to oppgaver som venter på hverandre
       if (nf.type === 'lunch') cont = 0; cur = nf.e; continue;
     }
     const t = queue.splice(idx, 1)[0];
-    placed.push(Object.assign({}, t, { s: cur, e: cur + t.min, over: cur + t.min > D.e, pinned: false, pushed, crosses: cur < 1440 && cur + t.min > 1440 }));
-    cur += t.min; cont += t.min;
+    placed.push(Object.assign({}, t, { s: cur, e: cur + t.len, over: !D.rest && cur + t.len > D.e, pinned: false, pushed, crosses: cur < 1440 && cur + t.len > 1440 }));
+    cur += t.len; cont += t.len;
     if (S.buffer && t.min >= 60) { cur += 10; cont = 0; }
-    else if (S.breaks && cont >= 90 && queue.length) {
+    else if (S.breaks && !D.rest && cont >= 90 && queue.length) {
       const nb = blocks.find(x => x.e > cur);
       if (!nb || nb.s >= cur + 10) { breaks.push({ s: cur, e: cur + 10, title: 'Pause', type: 'break' }); cur += 10; }
       cont = 0;
     }
   }
   // Fast tid er et valg: den gjør aldri dagen «for full», selv om den ligger etter arbeidstid
-  pinned.forEach(t => placed.push(Object.assign({}, t, { s: t.at, e: t.at + t.min, over: false, pinned: true, crosses: t.at < 1440 && t.at + t.min > 1440 })));
+  pinned.forEach(t => placed.push(Object.assign({}, t, { s: t.at, e: t.at + t.len, over: false, pinned: true, crosses: t.at < 1440 && t.at + t.len > 1440 })));
   placed.sort((a, b) => a.s - b.s);
   const allFixed = fixed.concat(breaks).sort((a, b) => a.s - b.s);
-  const open = placed.filter(t => !t.done);
+  const isPriv = t => t.priv || (S.zones && !D.rest && zoneOf(state, t) === 'privat');
+  const open = placed.filter(t => !t.done && !isPriv(t));
+  const pl = placed.filter(t => !t.done && isPriv(t));
   const total = placed.reduce((a, t) => a + t.min, 0);
   const doneMin = placed.filter(t => t.done).reduce((a, t) => a + t.min, 0);
   const busy = fixed.filter(x => x.type !== 'block');
@@ -196,22 +236,40 @@ export function planDay(state, key, opts) {
   // Ledig = det som er igjen av arbeidsdagen fra nå, minus avtaler, faste tider, pauser og det som ikke er gjort
   const lo = isToday ? Math.min(D.e, Math.max(D.s, now)) : D.s;
   const fast = busy.concat(placed.filter(t => t.pinned && !t.running && (!t.done || !isToday)), breaks);
-  const flex = placed.filter(t => (!t.pinned || t.running) && (!t.done || !isToday));
-  const work = flex.reduce((a, t) => a + (t.running ? Math.max(0, t.e - now) : t.min), 0);
+  const flex = placed.filter(t => !t.priv && (!t.done || !isPriv(t)) && (!t.pinned || t.running) && (!t.done || !isToday));
+  const work = flex.reduce((a, t) => a + (t.running ? Math.max(0, t.e - now) : t.len || t.min), 0);
   const free = Math.round(D.e - lo - covered(fast, lo, D.e) - work);
-  const inDay = placed.filter(t => !(t.pinned && t.s >= D.e));
+  const inDay = placed.filter(t => !isPriv(t) && !(t.pinned && t.s >= D.e));
   const ends = inDay.filter(t => !t.done).length ? inDay.filter(t => !t.done) : inDay;
   const end = ends.reduce((a, t) => Math.max(a, t.e), D.s);
   const doneN = placed.filter(t => t.done).length;
   return {
-    key, D, now, fixed: allFixed, placed, total, doneMin, left: Math.round(open.reduce((a, t) => a + (t.running ? Math.max(0, t.e - now) : t.min), 0)), avail, free, end, doneN,
-    overdue: isToday ? open.filter(t => !t.running && t.e <= now) : [], next: open.find(t => t.running) || open.find(t => t.e > now) || open[0] || null,
-    closed: isToday && now >= D.e,
+    key, D, now, fixed: allFixed, placed, total, doneMin, left: Math.round(open.reduce((a, t) => a + (t.running ? Math.max(0, t.e - now) : t.len || t.min), 0)), avail, free, end, doneN,
+    overdue: isToday ? open.concat(pl).filter(t => !t.running && t.e <= now) : [], next: nextOf(open.concat(pl).sort((a, b) => a.s - b.s), now),
+    closed: isToday && !D.rest && now >= D.e, off: !!D.off, rest: !!D.rest,
     over: placed.filter(t => t.over && !t.done), isToday,
     // Etter midnatt: oppgaver som starter etter 24:00 hører egentlig til i morgen tidlig
     late: placed.filter(t => !t.done && t.s >= 1440), crossing: placed.filter(t => !t.done && t.crosses),
+    priv: { n: pl.length, min: pl.reduce((a, t) => a + (t.len || t.min), 0), from: pFrom, to: pTo },
+    allDay: (opts.events || []).filter(e => e.date === key && e.allDay),
     carry: fixed.filter(x => x.type === 'carry')
   };
+}
+
+/** Så lite som mulig å flytte når dagen er for full: de minst viktige, bakfra, til resten får plass. */
+export function tooMuch(P) {
+  let need = -P.free; const out = [];
+  if (need <= 0) return out;
+  const c = P.placed.filter(t => !t.done && !t.priv && !t.pinned && !t.running).reverse();
+  c.filter(t => !t.imp).concat(c.filter(t => t.imp)).forEach(t => { if (need > 0) { out.push(t); need -= t.len || t.min; } });
+  return out.reverse();
+}
+
+/** Første arbeidsdag med plass til oppgaven (fra og med i morgen). */
+export function nextFreeDay(state, t, opts) {
+  const t0 = todayKey();
+  for (let i = 1; i <= 21; i++) { const k = addDays(t0, i); if (isWorkDay(state, k) && planDay(state, k, opts).free >= t.min) return k; }
+  return addDays(t0, 1);
 }
 
 /** Bygger tidslinjeradene: oppgaver, faste blokker, ledige hull (med «fyll»-kandidat) og nå-linja. */
@@ -220,7 +278,7 @@ export function buildRows(P) {
     .concat(P.fixed.map(f => Object.assign({ kind: f.type }, f)))
     .sort((a, b) => a.s - b.s || (a.kind === 'task' ? 1 : -1));
   const rows = [];
-  let last = P.D.s, nowDone = !P.isToday, midDone = false;
+  let last = P.D.s, nowDone = !P.isToday, midDone = false, zoned = false;
   const open = P.placed.filter(t => !t.done && !t.pinned && !t.running);
   const nowRow = { kind: 'now', key: 'now', time: clock(P.now) };
   // Hull som er forbi vises ikke, og et hull som er i gang begynner nå
@@ -238,6 +296,7 @@ export function buildRows(P) {
     if (!nowDone && P.now < last && it.s > P.now) { rows.push(nowRow); nowDone = true; }
     if (it.s - last >= 15 && it.s <= 1440) gap(last, it.s);
     if (!nowDone && it.s > P.now) { rows.push(nowRow); nowDone = true; }
+    if (it.priv && !zoned) { rows.push({ kind: 'zone', key: 'zone', s: it.s, n: P.priv.n, min: P.priv.min }); zoned = true; }
     if (it.kind === 'task') rows.push(Object.assign({}, it, { key: it.id, time: clock(it.s), overdue: P.isToday && !it.done && !it.running && it.e <= P.now }));
     else rows.push(Object.assign({}, it, { key: it.type + it.s + (it.id || ''), time: clock(it.s) }));
     last = Math.max(last, it.e);
@@ -304,7 +363,7 @@ export function widgetSnap(state, opts) {
     title: 'I dag', done: P.doneN, total: P.placed.length, items, focus,
     startId: !active && next && !next.done ? next.id : null, startTitle: !active && next ? next.title : '',
     next: next ? clock(next.s) + ' · ' + next.title : (P.placed.length ? 'Alt er gjort' : 'Ingen oppgaver'),
-    free: P.free >= 0 ? fmtDur(P.free) + ' ledig' : fmtDur(-P.free) + ' for mye',
+    free: P.rest ? 'fri' : P.free >= 0 ? fmtDur(P.free) + ' ledig' : fmtDur(-P.free) + ' for mye',
     stamp: Date.now()
   };
 }

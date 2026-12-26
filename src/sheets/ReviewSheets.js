@@ -20,6 +20,7 @@ const EASE = { duration: 240, create: { type: 'easeInEaseOut', property: 'opacit
  * Morgengjennomgang: sveip gjennom det som henger igjen fra tidligere og dagens oppgaver.
  * Høyre = gjør i dag · venstre = i morgen · knapper for innboks og slett.
  */
+const SEEN = { day: null, ids: [] };
 export function MorningSheet() {
   const { state, A, events } = useStore();
   const nav = useNav();
@@ -28,7 +29,7 @@ export function MorningSheet() {
   const [seen, setSeen] = useState([]);
   const [startN, setStartN] = useState(0);
   const P = visible ? planDay(state, t, { events }) : null;
-  const late = visible ? backlog(state, t, 30) : [];
+  const late = visible ? backlog(state, t, 365) : [];
   const all = P ? late.concat(P.placed.filter(x => !x.done)) : [];
   const queue = all.filter(x => seen.indexOf(x.id) < 0);
   const card = queue[0];
@@ -36,7 +37,9 @@ export function MorningSheet() {
   const fade = useRef(new Animated.Value(1)).current;
   const cardRef = useRef(card); cardRef.current = card;
 
-  useEffect(() => { if (visible) { setSeen([]); setStartN(all.length); x.setValue(0); fade.setValue(1); } }, [visible]);
+  // Lukker du og åpner igjen samme dag, fortsetter du der du slapp
+  useEffect(() => { SEEN.ids = SEEN.day === t ? SEEN.ids.concat(seen.filter(i => SEEN.ids.indexOf(i) < 0)) : seen; SEEN.day = t; }, [seen]);
+  useEffect(() => { if (visible) { const before = SEEN.day === t ? SEEN.ids : []; setSeen(before); setStartN(all.length); x.setValue(0); fade.setValue(1); } }, [visible]);
   useEffect(() => { if (visible && !card && startN > 0 && state.settings.morningDone !== t) A.setSetting('morningDone', t); }, [visible, !card, startN]);
 
   const act = kind => {
@@ -119,10 +122,11 @@ export function MorningSheet() {
                 <Btn label="I morgen" kind="soft" icon="move" onPress={() => act('tomorrow')} style={{ flex: 1 }} />
                 <Btn label="Gjør i dag" icon="check" onPress={() => act('today')} style={{ flex: 1 }} />
               </View>
-              <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
                 <Chip small icon="inbox" label="Innboks" onPress={() => act('inbox')} />
                 <Chip small icon="flag" label={card.imp ? 'Ikke viktig' : 'Viktig'} onPress={() => { A.patch(card.id, { imp: !card.imp }); haptic('select'); }} />
-                <Chip small icon="trash" label="Dropp" onPress={() => act('delete')} />
+                <Chip small icon="trash" label="Slett" onPress={() => act('delete')} />
+                {queue.length > 1 ? <Chip small icon="check" label="Resten er greit" onPress={() => { haptic('success'); setSeen(s => s.concat(queue.map(q => q.id))); }} /> : null}
               </View>
             </>
           ) : (
@@ -264,7 +268,7 @@ export function WeekReviewSheet() {
         {W.open.length > 8 ? <Txt style={{ fontSize: 12, color: C.muted }}>+ {W.open.length - 8} til</Txt> : null}
         {W.open.length ? (
           <View style={{ gap: 8 }}>
-            <Btn label={'Fordel ' + W.open.length + ' utover ' + (past ? 'denne' : 'neste') + ' uka'} icon="wand" onPress={() => anim(() => A.spread(ids, nextMon))} />
+            <Btn label={'Finn dager til ' + W.open.length + ' i ' + (past ? 'denne' : 'neste') + ' uka'} icon="wand" onPress={() => anim(() => A.spread(ids, nextMon))} />
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Btn label={'Alle til ' + (nextMon === t ? 'i dag' : 'mandag')} kind="soft" icon="move" style={{ flex: 1 }} onPress={() => anim(() => A.moveMany(ids, nextMon, nextMon === t ? 'i dag' : 'mandag'))} />
               <Btn label="Til innboksen" kind="soft" icon="inbox" style={{ flex: 1 }} onPress={() => anim(() => A.moveMany(ids, null))} />

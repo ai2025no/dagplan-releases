@@ -4,15 +4,18 @@ import { C, F } from '../theme';
 import Icon from './Icon';
 import { Press, Txt, st, Sheen } from './ui';
 import { parseTask, repeatLabel } from '../logic/parse';
-import { addDays, clock, dayTitle, fmtDur, todayKey } from '../logic/dates';
+import { addDays, clock, dayTitle, fmtDur, todayKey, dateLabel, diffDays, shortDate } from '../logic/dates';
 import { estimateFor } from '../logic/learn';
 import { useStore } from '../store';
+import { useNav } from '../nav';
+import { splitMany } from '../logic/capture';
 import { SPEECH_ERRORS, listen, speechAvailable } from '../native/speech';
 import { haptic } from '../native/haptics';
 
 /** Skrivefelt nederst: tolker teksten mens du skriver, foreslår lært varighet, og tar imot tale. */
 export default function Composer({ onSubmit, mode = 'task', dateKey, placeholder, onMic, focusTick }) {
   const { state, say } = useStore();
+  const nav = useNav();
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
   const [hearing, setHearing] = useState(false);
@@ -30,22 +33,25 @@ export default function Composer({ onSubmit, mode = 'task', dateKey, placeholder
   }, [hearing]);
 
   const p = text.trim() && mode === 'task' ? parseTask(text) : null;
+  const many = p && text.length > 14 ? splitMany(text).length : 0;
   const est = p && p.title && p.min == null && state.settings.learn !== false ? estimateFor(state, p.title) : null;
   const chips = [];
   if (p) {
-    if (est) chips.push([fmtDur(est.min) + ' · lært', true]);
-    else chips.push([fmtDur(p.min || 15) + (p.min ? '' : ' (standard)')]);
+    if (est) chips.push([fmtDur(est.min) + ' · som sist', true]);
+    else chips.push([fmtDur(p.min || 15) + (p.min ? '' : ' (vanlig)')]);
     if (p.at != null) chips.push(['kl ' + clock(p.at)]);
     if (p.inbox) chips.push(['innboks']);
-    else if (p.date) chips.push([dayTitle(p.date).toLowerCase()]);
+    else if (p.date) { const n = diffDays(todayKey(), p.date); chips.push([n >= 0 && n <= 1 ? dayTitle(p.date).toLowerCase() : dateLabel(p.date).slice(0, 3) + '. ' + shortDate(p.date)]); }
+    if (p.due) chips.push(['frist ' + dateLabel(p.due).slice(0, 3) + '. ' + shortDate(p.due), true]);
     if (p.repeat) chips.push([repeatLabel(p.repeat)]);
+    if (p.zone) chips.push(['etter jobb']);
     if (p.project) chips.push(['#' + p.project]);
     if (p.imp) chips.push(['viktig']);
   }
   const tomorrow = dateKey === addDays(todayKey(), 1);
   const quick = mode === 'habit'
-    ? [['Gå tur 30M', 'Gå tur 30M'], ['Meditere 10M kl7', 'Meditere 10M kl7'], ['Ingen skjerm etter 22', 'Ingen skjerm etter 22'], ['Strekk ut hverdager', 'Strekk ut hverdager']]
-    : [['10M', '10M'], ['30M', '30M'], ['1T', '1T'], ['2T', '2T'], ['kl 14', 'kl14'], [tomorrow ? 'i dag' : 'i morgen', tomorrow ? 'i dag' : 'i morgen'], ['hver dag', 'hver dag'], ['#prosjekt', '#'], ['! viktig', '!'], ['senere', 'senere']];
+    ? [['Gå tur 30 min', 'Gå tur 30 min'], ['Meditere 10 min kl 7', 'Meditere 10 min kl 7'], ['Ingen skjerm etter 22', 'Ingen skjerm etter 22'], ['Strekk ut hverdager', 'Strekk ut hverdager']]
+    : [['10 min', '10 min'], ['30 min', '30 min'], ['1 t', '1 t'], ['2 t', '2 t'], ['kl 14', 'kl14'], [tomorrow ? 'i dag' : 'i morgen', tomorrow ? 'i dag' : 'i morgen'], ['hver dag', 'hver dag'], ['#prosjekt', '#'], ['! viktig', '!'], ['senere', 'senere']];
   const submit = () => {
     if (stopRef.current) { stopRef.current(); stopRef.current = null; }
     if (!text.trim()) return;
@@ -72,7 +78,9 @@ export default function Composer({ onSubmit, mode = 'task', dateKey, placeholder
           <Txt w="b" style={{ fontSize: 12, color: C.accent }}>Lytter … si f.eks. «Ring Per i morgen klokka 14, et kvarter»</Txt>
         </View>
       ) : null}
-      {p ? (
+      {many > 1 ? (
+        <Press scale={0.98} onPress={() => { nav.open('dump', text); setText(''); }} accessibilityLabel={many + ' oppgaver. Se over'} style={[st.ink, { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 16, borderRadius: 20 }]}><Sheen r={20} /><Icon name="spark" size={14} color="#FFFFFF" stroke={2.4} /><Txt w="b" style={{ fontSize: 13.5, color: '#FFFFFF' }}>{many} oppgaver · se over</Txt></Press>
+      ) : p ? (
         <View style={[st.chipBg, { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, paddingVertical: 6, paddingLeft: 12, paddingRight: 8, borderRadius: 16 }]}>
           <Txt w="x" style={{ fontSize: 12 }}>{p.title || 'Ny oppgave'}</Txt>
           {chips.map(([c, hot], i) => (
@@ -94,9 +102,9 @@ export default function Composer({ onSubmit, mode = 'task', dateKey, placeholder
             </View>
           </Press>
         ) : null}
-        <Press onPress={submit} accessibilityLabel="Legg til" style={[st.ink, { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', transform: [{ scale: text.trim() ? 1.06 : 1 }] }]}>
-          <Sheen r={20} />
-          <Icon name="plus" size={18} color="#FFFFFF" stroke={2.4} />
+        <Press onPress={submit} accessibilityLabel="Legg til" style={[st.ink, { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', transform: [{ scale: text.trim() ? 1.06 : 1 }] }, C.glass && !text.trim() && { backgroundColor: C.accentSoft, borderColor: 'transparent', boxShadow: undefined }]}>
+          {!C.glass || text.trim() ? <Sheen r={20} /> : null}
+          <Icon name="plus" size={18} color={C.glass && !text.trim() ? C.accentText : '#FFFFFF'} stroke={2.4} />
         </Press>
       </View>
       {focused || (text && !hearing) ? <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6 }}>

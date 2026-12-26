@@ -4,17 +4,20 @@ import Svg, { Defs, LinearGradient as SvgLinear, RadialGradient as SvgRadial, Re
 import { Animated, Easing, Image, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { IMG, GLASS_IC, glassBg } from '../assets';
 import { Circle } from "react-native-svg";
-import { C, F, PEARL, RAD, pearl as pearlAt, solidShadow } from '../theme';
+import { C, F, PEARL, RAD, WG, pearl as pearlAt, solidShadow } from '../theme';
 import Icon from './Icon';
 import { haptic } from '../native/haptics';
+import { ms, still, useStill } from '../native/motion';
 
 export function Txt({ style, w = 'm', children, ...rest }) {
-  return <Text {...rest} style={[{ fontFamily: F[w], color: C.text, fontSize: 15 }, style]}>{children}</Text>;
+  return <Text {...rest} style={[{ fontFamily: F[C.glass ? WG[w] || w : w], color: C.text, fontSize: 15 }, style]}>{children}</Text>;
 }
 
 export function Label({ children, style }) {
-  return <Txt w="b" style={[{ fontSize: 11, letterSpacing: 1.6, color: C.muted, textTransform: 'uppercase' }, style]}>{children}</Txt>;
+  return <Txt w="b" style={[{ fontSize: 11, letterSpacing: C.glass ? 1.3 : 1.6, color: C.muted, textTransform: 'uppercase' }, style]}>{children}</Txt>;
 }
+
+import Toast from './Toast';
 
 export function Press({ style, children, scale = 0.96, ...rest }) {
   return (
@@ -59,7 +62,7 @@ export function Chip({ label, icon, onPress, onLongPress, active, style, small, 
     <Press onPress={onPress} onLongPress={onLongPress} hitSlop={small ? 5 : undefined} accessibilityRole="button" accessibilityLabel={accessibilityLabel || label}
       style={[st.chip, small && { height: 32, paddingHorizontal: 12 }, active && st.ink, style]}>
       {active ? <Sheen r={small ? 15 : 19} /> : null}
-      {icon ? <Icon name={icon} size={small ? 13 : 15} color={fg} stroke={2} /> : null}
+      {icon ? <Icon name={icon} size={small ? 13 : 15} color={fg} stroke={C.glass ? 1.9 : 2} /> : null}
       {label ? <Txt w="b" style={{ fontSize: small ? 12 : 13, color: fg }}>{label}</Txt> : null}
     </Press>
   );
@@ -82,7 +85,7 @@ export function IconBtn({ name, onPress, label, size = 44, ink, color }) {
   if (!ink && !color && C.glass && GLASS_IC[name]) {
     return (
       <Press onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-        <Image source={GLASS_IC[name]} style={{ width: size * 1.04, height: size * 1.04 }} resizeMode="contain" />
+        <Image source={GLASS_IC[name]} style={{ width: size * 0.9, height: size * 0.9 }} resizeMode="contain" />
       </Press>
     );
   }
@@ -131,7 +134,7 @@ export function Segmented({ options, value, onChange, small }) {
   const h = small ? 34 : 40;
   return (
     <View onLayout={e => setW(e.nativeEvent.layout.width - 8)} style={{ flexDirection: 'row', padding: 4, borderRadius: h / 2 + 4, backgroundColor: C.ghost }}>
-      {w > 0 ? <Animated.View style={{ position: 'absolute', top: 4, left: 4, height: h, width: tw, borderRadius: h / 2, backgroundColor: C.solid, ...solidShadow, shadowOpacity: 0.12, elevation: 2, transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [0, tw] }) }] }} /> : null}
+      {w > 0 ? <Animated.View style={{ position: 'absolute', top: 4, left: 4, height: h, width: tw, borderRadius: h / 2, backgroundColor: C.glass && C.dark ? 'rgba(164,158,248,0.30)' : C.solid, ...(C.glass ? { boxShadow: C.shadowRow } : { ...solidShadow, shadowOpacity: 0.12, elevation: 2 }), transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [0, tw] }) }] }} /> : null}
       {options.map(([k, l, ic]) => {
         const on = k === value;
         return (
@@ -313,7 +316,8 @@ export function Bar({ pct, pct2, color = C.ink, height = 6, track = C.faint }) {
 
 /** Bakgrunn etter tid på døgnet (morgen, dag, kveld) og egen bakgrunn i fokus – myk overgang mellom dem. */
 const DARK_BG = { default: 'night', morning: 'dusk', evening: 'night', focus: 'night', light: 'night', warm: 'dusk', lavender: 'night' };
-export function Background({ name: raw = 'default', drift }) {
+export function Background({ name: raw = 'default', drift: want }) {
+  const drift = !useStill() && want;
   // Fokus i gang: auroraen puster sakte (én native-drevet transform på ett bilde)
   const dr = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -327,7 +331,7 @@ export function Background({ name: raw = 'default', drift }) {
     if (layers[layers.length - 1].name === name) return;
     const a = new Animated.Value(0);
     setLayers(l => l.slice(-1).concat([{ name, a }]));
-    Animated.timing(a, { toValue: 1, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(() => setLayers(l => l.slice(-1)));
+    Animated.timing(a, { toValue: 1, duration: ms(700), easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(() => setLayers(l => l.slice(-1)));
   }, [name]);
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -373,9 +377,10 @@ export function Sheet({ visible, onClose, children, title, onSwipeH, header }) {
       setShow(true);
       y.setValue(800); x.setValue(0);
       g.sy = 0; setOn(false);
+      if (still()) { y.setValue(0); return; }
       Animated.spring(y, { toValue: 0, useNativeDriver: true, damping: 24, stiffness: 230, mass: 0.9 }).start();
     } else if (show) {
-      Animated.timing(y, { toValue: 900, duration: 220, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(() => setShow(false));
+      Animated.timing(y, { toValue: 900, duration: ms(220), easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(() => setShow(false));
     }
   }, [visible]);
 
@@ -453,18 +458,19 @@ export function Sheet({ visible, onClose, children, title, onSwipeH, header }) {
           <View {...headPan.panHandlers} style={{ paddingBottom: 4 }}>
             <View style={st.grabber} />
             {header || null}
-            {title ? <Txt w="x" style={{ fontSize: 22, letterSpacing: -0.4, marginBottom: 4 }}>{title}</Txt> : null}
+            {title ? <Txt w="x" style={{ fontSize: C.glass ? 24 : 22, letterSpacing: C.glass ? -0.7 : -0.4, marginBottom: 4 }}>{title}</Txt> : null}
           </View>
           <ScrollView ref={scrollRef} scrollEnabled={scrollOn} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
             overScrollMode="never" bounces={false} scrollEventThrottle={16} onScroll={onScroll}
             onScrollEndDrag={atRest} onMomentumScrollEnd={atRest}
             onLayout={e => { g.viewH = e.nativeEvent.layout.height; measure(); }}
             onContentSizeChange={(w, h) => { g.contentH = h; measure(); }}
-            contentContainerStyle={{ paddingBottom: 28, paddingTop: 8, gap: 14 }}>
+            style={C.glass ? { marginHorizontal: -20 } : null} contentContainerStyle={[{ paddingBottom: 28, paddingTop: 8, gap: 14 }, C.glass && { paddingHorizontal: 20 }]}>
             {children}
           </ScrollView>
         </Animated.View>
       </KeyboardAvoidingView>
+      <Toast sheet={navBar} />
     </Modal>
   );
 }
@@ -501,7 +507,7 @@ export function Row({ icon, label, hint, onPress, color, last }) {
 
 export function FadeIn({ delay = 0, children, style, from = 14 }) {
   const a = useRef(new Animated.Value(0)).current;
-  useEffect(() => { Animated.timing(a, { toValue: 1, duration: 420, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }, []);
+  useEffect(() => { if (still()) { a.setValue(1); return; } Animated.timing(a, { toValue: 1, duration: 420, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }, []);
   return <Animated.View style={[style, { opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }] }]}>{children}</Animated.View>;
 }
 
@@ -514,11 +520,11 @@ export function syncStyles() { const G = C.glass; Object.assign(st, StyleSheet.c
   chip: { height: 38, paddingHorizontal: 14, borderRadius: 19, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: C.chip, borderWidth: 1, borderColor: C.cardBorder, ...(G ? { boxShadow: C.shadowRow } : null) },
   chipBg: { backgroundColor: C.chip, borderWidth: 1, borderColor: C.cardBorder, ...(G ? { boxShadow: C.shadowRow } : null) },
   ink: G ? { backgroundColor: C.ink, borderColor: 'rgba(255,255,255,0.45)', borderWidth: 1, boxShadow: C.shadowInk } : { backgroundColor: C.ink, borderColor: C.ink, ...solidShadow },
-  btn: { height: 38, paddingHorizontal: 15, borderRadius: 19, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
+  btn: { height: 38, paddingHorizontal: G ? 16 : 15, borderRadius: 19, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   field: { backgroundColor: C.field, borderRadius: 18, borderWidth: 1, borderColor: C.ghost },
   stepBtn: { width: 42, height: 42, borderRadius: 14, backgroundColor: C.ghost, alignItems: 'center', justifyContent: 'center' },
   sheet: { backgroundColor: C.sheet, borderTopLeftRadius: G ? RAD.sheet : 30, borderTopRightRadius: G ? RAD.sheet : 30, paddingHorizontal: 20, paddingTop: 10, maxHeight: '92%', width: '100%', maxWidth: 680, alignSelf: 'center' },
-  grabber: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: C.switchOff, marginBottom: 12, marginTop: 2 }
+  grabber: { alignSelf: 'center', width: G ? 36 : 44, height: G ? 4 : 5, borderRadius: 3, backgroundColor: C.switchOff, marginBottom: 12, marginTop: 2 }
 })); }
 syncStyles();
 

@@ -8,15 +8,21 @@ import Icon from '../components/Icon';
 import Composer from '../components/Composer';
 import WeekOverview from '../components/WeekOverview';
 import InboxList from '../components/InboxList';
-import { Bar, Btn, FadeIn, Glass, Label, Columns, Press, Segmented, st, Txt, Sheen, Tile } from '../components/ui';
+import AheadView from '../components/AheadView';
+import FollowUp from '../components/FollowUp';
+import ProjectsView from '../components/ProjectsView';
+import { followUps } from '../logic/pulse';
+import { IconBtn, Btn, FadeIn, Glass, Label, Columns, Press, Segmented, st, Txt, Sheen, Tile } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { planDay, nextDays } from '../logic/plan';
 import { projectList } from '../logic/model';
-import { addDays, clock, dateLabel, dayTitle, fmtDur, isoWeek, shortDate, todayKey } from '../logic/dates';
+import { addDays, clock, dateLabel, dayTitle, fmtDur, isoWeek, shortDate, todayKey, holiday } from '../logic/dates';
 import { haptic } from '../native/haptics';
 
-const SEG = [['week', 'Uke'], ['inbox', 'Innboks'], ['wait', 'Venter'], ['projects', 'Prosjekter']];
+// Sju kort med to grå knapper hver ble støy: i Glass er de tekst med ikon
+const QUIET = { height: 32, paddingHorizontal: 6, backgroundColor: 'transparent' };
+const SEG = [['week', 'Uke'], ['inbox', 'Innboks'], ['wait', 'Oppfølging'], ['projects', 'Prosjekter']];
 
 export default function WeekScreen() {
   const { state, A, events, say } = useStore();
@@ -29,9 +35,10 @@ export default function WeekScreen() {
   const [openProj, setOpenProj] = useState(null);
   const days = nextDays(7);
   const plans = useMemo(() => days.map(k => planDay(state, k, { events })), [state, events, nav.tick]);
-  const inbox = state.tasks.filter(t => !t.date && !t.repeat && !t.done && !t.someday).sort((a, b) => (b.imp - a.imp) || (a.order - b.order));
+  const inbox = state.tasks.filter(t => !t.date && !t.repeat && !t.done && !t.someday && !t.waiting).sort((a, b) => (b.imp - a.imp) || (a.order - b.order));
   const someday = state.tasks.filter(t => !t.date && !t.repeat && !t.done && t.someday);
   const waiting = state.tasks.filter(t => t.waiting && !t.done && !t.repeat).sort((a, b) => (a.waiting.since || 0) - (b.waiting.since || 0));
+  const dueN = useMemo(() => followUps(state).filter(x => x.late != null && x.late >= 0).length, [state.people, state.tasks]);
   const [showSomeday, setShowSomeday] = useState(false);
   const projects = useMemo(() => projectList(state), [state]);
   const bottomPad = Math.max(insets.bottom, 10) + TAB_H + 16;
@@ -78,61 +85,68 @@ export default function WeekScreen() {
     onPanResponderTerminate: () => { if (dragRef.current) dragRef.current.moving = false; setHover(null); setMoving(false); }
   }), []);
 
+  // Kort/Oversikt: brettet ut står valget på linje med fanene, i stedet for å ta en hel rad
+  const viewPick = <Segmented small value={view} onChange={v => { anim(); A.setSetting('weekView', v); haptic('select'); }} options={[['cards', 'Kort', 'list'], ['overview', 'Oversikt', 'chart'], ['ahead', 'Fremover', 'cal']]} />;
   return (
     <View {...pan.panHandlers} style={{ flex: 1, paddingTop: insets.top + 10, paddingBottom: bottomPad }}>
       <View style={{ paddingHorizontal: 22, gap: 12 }}>
         <Label>Uke {isoWeek(new Date())} · {shortDate(days[0])} – {shortDate(days[6])}</Label>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Txt w="x" style={{ fontSize: 32, letterSpacing: -1.1, flex: 1 }}>{seg === 'week' ? 'Uka' : seg === 'inbox' ? 'Innboks' : seg === 'wait' ? 'Venter på' : 'Prosjekter'}</Txt>
+          <Txt w="x" style={{ fontSize: C.glass ? 34 : 32, letterSpacing: C.glass ? -1.2 : -1.1, flex: 1, marginTop: C.glass ? -9 : 0 }}>{seg === 'week' ? 'Uka' : seg === 'inbox' ? 'Innboks' : seg === 'wait' ? 'Oppfølging' : 'Prosjekter'}</Txt>
+          <View style={{ marginRight: 8 }}><IconBtn name="search" label="Søk" onPress={() => nav.open('search')} /></View>
           <Press onPress={() => { haptic('light'); nav.open('lists'); }} accessibilityLabel="Delte lister" hitSlop={8}
             style={[st.chipBg, { height: 36, paddingHorizontal: 12, borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
             <Icon name="users" size={16} color={C.text} />
             <Txt w="b" style={{ fontSize: 12.5 }}>Lister</Txt>
           </Press>
         </View>
-        <View style={[st.chipBg, { flexDirection: 'row', alignSelf: 'flex-start', padding: 4, borderRadius: 20 }]}>
+        <View style={two ? { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' } : null}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -22 }} contentContainerStyle={{ paddingHorizontal: 22 }}><View style={[st.chipBg, { flexDirection: 'row', alignSelf: 'flex-start', padding: 4, borderRadius: 20 }]}>
           {SEG.map(([k, l]) => (
             <Press key={k} onPress={() => { haptic('select'); anim(); setSeg(k); }} style={[{ height: 32, paddingHorizontal: 14, borderRadius: 16, justifyContent: 'center' }, seg === k && st.ink]}>
               {seg === k ? <Sheen r={16} /> : null}
-              <Txt w="b" style={{ fontSize: 12.5, color: seg === k ? '#FFFFFF' : C.text }}>{l}{k === 'inbox' && inbox.length ? ' · ' + inbox.length : k === 'wait' && waiting.length ? ' · ' + waiting.length : ''}</Txt>
+              <Txt w="b" style={{ fontSize: 12.5, color: seg === k ? '#FFFFFF' : C.text }}>{l}{k === 'inbox' && inbox.length ? ' · ' + inbox.length : k === 'wait' && dueN ? ' · ' + dueN : ''}</Txt>
             </Press>
           ))}
+        </View></ScrollView>
+        {two && seg === 'week' ? <View style={{ width: 300 }}>{viewPick}</View> : null}
         </View>
       </View>
 
       <ScrollView style={[{ flex: 1, marginTop: 14 }, C.glass && { marginHorizontal: 8, borderRadius: 26 }]} scrollEnabled={!drag} contentContainerStyle={{ paddingHorizontal: C.glass ? 8 : 16, paddingBottom: 20, gap: 10 }} keyboardShouldPersistTaps="handled">
         {seg === 'week' ? (
           <>
-            <Segmented small value={view} onChange={v => { anim(); A.setSetting('weekView', v); haptic('select'); }} options={[['cards', 'Kort', 'list'], ['overview', 'Oversikt', 'chart']]} />
-            {inbox.length ? (
-              <Glass style={{ padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                {C.glass ? <Tile icon="wand" color={C.accent} size={40} /> : <View style={{ width: 34, height: 34, borderRadius: 12, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' }}><Icon name="wand" size={17} color="#FFFFFF" stroke={2.1} /></View>}
+            {two ? null : viewPick}
+            {view === 'ahead' ? <AheadView state={state} events={events} nav={nav} wide={two} /> : null}
+            {inbox.length && view !== 'ahead' ? (
+              <Glass style={C.glass ? { paddingVertical: 10, paddingLeft: 16, paddingRight: 12, flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 4 } : { padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                {C.glass ? <Tile icon="wand" color={C.accent} size={32} /> : <View style={{ width: 34, height: 34, borderRadius: 12, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' }}><Icon name="wand" size={17} color="#FFFFFF" stroke={2.1} /></View>}
                 <View style={{ flex: 1 }}>
                   <Txt w="b" style={{ fontSize: 14 }}>{inbox.length} i innboksen</Txt>
                   <Txt style={{ fontSize: 12.5, color: C.muted }}>Fordel dem på hverdager med ledig tid</Txt>
                 </View>
-                <Btn label="Fordel" onPress={() => { anim(); A.distribute(); }} style={{ height: 34 }} />
+                <Btn label="Finn dager" onPress={() => { anim(); A.distribute(); }} style={{ height: 34 }} />
               </Glass>
             ) : null}
-            {view !== 'cards' ? (
+            {view === 'ahead' ? null : view !== 'cards' ? (
               <FadeIn>
                 <WeekOverview days={days} plans={plans} state={state} onTask={id => nav.open('task', id)} onLong={(t, k) => startDrag(t, k)}
                   onOpenDay={k => { haptic('select'); nav.setDate(k); nav.setTab('day'); }} />
               </FadeIn>
-            ) : <Columns wide={two} left={[0, 2, 4, 6]} gap={14}>{days.map((k, i) => {
-              const P = plans[i], over = P.free < 0, sel = target === k;
+            ) : <Columns wide={two} left={[0, 1, 2]} gap={14}>{days.map((k, i) => {
+              const P = plans[i], over = !P.rest && P.free < 0, sel = target === k;
               return (
                 <FadeIn key={k} delay={i * 40}>
-                  <Glass style={[{ padding: 14, gap: 10 }, two && { padding: 16 }, sel && { borderColor: C.accent, borderWidth: 1.5 }, sel && C.glass && { backgroundColor: C.cardStrong, borderColor: C.dark ? '#A79CF0' : '#A99BEA', boxShadow: C.shadowUp }]}>
+                  <Glass style={[{ padding: 14, gap: 10 }, C.glass && { padding: 16 }, sel && { borderColor: C.accent, borderWidth: 1.5 }, sel && C.glass && { backgroundColor: C.cardStrong, borderColor: C.dark ? '#A79CF0' : '#A99BEA', boxShadow: C.shadowUp }]}>
                     <Press scale={0.99} onPress={() => { haptic('select'); setTarget(k); }} style={{ gap: 8 }} accessibilityLabel={'Velg ' + dateLabel(k)}>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                          <Txt w="x" style={{ fontSize: 16 }}>{dayTitle(k)} <Txt style={{ fontSize: 12.5, color: C.muted }}>{shortDate(k)}</Txt></Txt>
+                          <Txt w="x" style={{ fontSize: C.glass ? 18 : 16, letterSpacing: C.glass ? -0.4 : 0 }}>{dayTitle(k)} <Txt style={{ fontSize: C.glass ? 13 : 12.5, letterSpacing: 0, color: C.muted }}>{shortDate(k)}</Txt></Txt>
                           {P.D.smart ? <Icon name="wand" size={13} color={C.accent} stroke={2.2} /> : null}
                         </View>
-                        <Txt w="b" style={{ fontSize: 12, color: over ? C.imp : C.muted }}>{P.placed.length} · {over ? fmtDur(-P.free) + ' for mye' : fmtDur(P.free) + ' ledig'}</Txt>
+                        <Txt w="b" style={{ fontSize: C.glass ? 13 : 12, fontVariant: C.glass ? ['tabular-nums'] : undefined, color: over ? C.imp : C.muted }}>{P.placed.length} · {P.off ? 'fri' : P.rest ? (holiday(k) || 'helg') : over ? fmtDur(-P.free) + ' for mye' : fmtDur(P.free) + ' ledig'}</Txt>
                       </View>
-                      <View style={{ flexDirection: 'row', height: C.glass ? 10 : 6, borderRadius: C.glass ? 5 : 3, overflow: 'hidden', backgroundColor: C.faint }}>
+                      <View style={{ flexDirection: 'row', height: C.glass ? 8 : 6, borderRadius: C.glass ? 4 : 3, overflow: 'hidden', backgroundColor: C.glass ? C.groove : C.faint }}>
                         {P.placed.map(t => <View key={t.id} style={{ width: (Math.min(t.min, P.avail) / Math.max(1, P.avail, P.total)) * 100 + '%', backgroundColor: t.project ? projHue(state, t.project).c : C.accent, opacity: C.glass ? (t.done ? 0.45 : 1) : t.done ? 1 : 0.5, marginRight: 1.5, borderRadius: C.glass ? 3 : 0, overflow: 'hidden' }}>{C.glass ? <GlassFill vertical c={t.project ? projHue(state, t.project).c : C.none} /> : null}</View>)}
                         {over && !C.glass ? <View style={{ flex: 1, backgroundColor: C.imp }} /> : null}
                       </View>
@@ -140,18 +154,19 @@ export default function WeekScreen() {
                     {P.placed.slice(0, 6).map(t => (
                       <Press key={t.id} scale={0.98} onPress={() => nav.open('task', t.id)} onLongPress={() => startDrag(t, k)} delayLongPress={280}
                         style={{ flexDirection: 'row', alignItems: 'center', gap: 10, opacity: drag && drag.id === t.id ? 0.35 : 1 }}>
-                        <Press onPress={() => { anim(); A.toggleDone(t.id); }} hitSlop={8} style={{ width: 20, height: 20, borderRadius: 10, overflow: 'hidden', borderWidth: C.glass ? 1.8 : 2, borderColor: t.done ? C.accent : t.imp ? C.imp : t.project ? projHue(state, t.project).c : C.checkOff, backgroundColor: t.done ? C.accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                        <Press onPress={() => { anim(); A.toggleDone(t.id); }} hitSlop={10} accessibilityRole="checkbox" accessibilityLabel={'Merk som gjort: ' + t.title} style={{ width: 20, height: 20, borderRadius: 10, overflow: 'hidden', borderWidth: C.glass ? 1.8 : 2, borderColor: t.done ? C.accent : t.imp ? C.imp : t.project ? projHue(state, t.project).c : C.checkOff, backgroundColor: t.done ? C.accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
                           {t.done ? <Icon name="check" size={11} color="#FFFFFF" stroke={3.4} /> : null}
                         </Press>
-                        <Txt w="s" numberOfLines={1} style={{ flex: 1, fontSize: 13.5, color: t.done ? C.muted : C.text, textDecorationLine: t.done ? 'line-through' : 'none' }}>{t.title}</Txt>
-                        <Txt style={{ fontSize: 12, color: C.muted, fontVariant: ['tabular-nums'] }}>{clock(t.s)} · {fmtDur(t.min)}</Txt>
+                        <Txt w="s" numberOfLines={1} style={{ flex: 1, fontSize: C.glass ? 14 : 13.5, color: t.done ? C.muted : C.text, textDecorationLine: t.done ? 'line-through' : 'none' }}>{t.title}</Txt>
+                        {C.glass ? <><Txt style={{ fontSize: 12.5, color: C.muted, fontVariant: ['tabular-nums'] }}>{clock(t.s)}</Txt><Txt w="b" style={{ width: 40, textAlign: 'right', fontSize: 12.5, fontVariant: ['tabular-nums'], color: t.done ? C.muted : C.text }}>{fmtDur(t.len && !t.done ? t.len : t.min)}</Txt></>
+                          : <Txt style={{ fontSize: 12, color: C.muted, fontVariant: ['tabular-nums'] }}>{clock(t.s)} · {fmtDur(t.len && !t.done ? t.len : t.min)}</Txt>}
                       </Press>
                     ))}
                     {P.placed.length > 6 ? <Txt style={{ fontSize: 12, color: C.muted }}>+ {P.placed.length - 6} til</Txt> : null}
                     {i === 0 && P.placed.length && !drag ? <Txt style={{ fontSize: 11.5, color: C.muted }}>Hold på en oppgave for å flytte den til en annen dag</Txt> : null}
-                    <View style={{ flexDirection: 'row', gap: 8 }}>
-                      <Btn label="Åpne dagen" kind="ghost" icon="chevR" onPress={() => { nav.setDate(k); nav.setTab('day'); }} style={{ height: 32 }} />
-                      {!P.D.smart && P.placed.length ? <Btn label="Planlegg" kind="ghost" icon="spark" onPress={() => { anim(); A.setDay(k, { smart: true }); }} style={{ height: 32 }} /> : null}
+                    <View style={C.glass ? { flexDirection: 'row', gap: 18, marginLeft: -6, marginBottom: -6 } : { flexDirection: 'row', gap: 8 }}>
+                      <Btn label="Åpne dagen" kind="ghost" icon="chevR" onPress={() => { nav.setDate(k); nav.setTab('day'); }} style={C.glass ? QUIET : { height: 32 }} />
+                      {!P.D.smart && P.placed.length ? <Btn label="Planlegg" kind="ghost" icon="spark" onPress={() => { anim(); A.setDay(k, { smart: true }); }} style={C.glass ? QUIET : { height: 32 }} /> : null}
                     </View>
                   </Glass>
                 </FadeIn>
@@ -194,75 +209,9 @@ export default function WeekScreen() {
           </View>
         ) : null}
 
-        {seg === 'wait' ? (
-          waiting.length ? waiting.map((t, i) => {
-            const days0 = Math.floor((Date.now() - (t.waiting.since || Date.now())) / 86400000);
-            const due = days0 >= (state.settings.waitDays || 3);
-            return (
-              <FadeIn key={t.id} delay={i * 30}>
-                <Glass style={{ padding: 14, gap: 10 }}>
-                  <Press scale={0.99} onPress={() => nav.open('task', t.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: C.glass ? 'transparent' : due ? C.amber : C.info, alignItems: 'center', justifyContent: 'center' }}>{C.glass ? <Tile icon="clock" size={40} color={C.info} /> : <Icon name="clock" size={17} color="#FFFFFF" stroke={2.2} />}</View>
-                    <View style={{ flex: 1 }}>
-                      <Txt w="b" style={{ fontSize: 15 }}>{t.title}</Txt>
-                      <Txt style={{ fontSize: 12, color: due ? C.amber : C.muted, marginTop: 2 }}>{t.waiting.who ? 'Venter på ' + t.waiting.who + ' · ' : ''}{days0 === 0 ? 'siden i dag' : days0 + (days0 === 1 ? ' dag' : ' dager')}{due ? ' – på tide å purre' : ''}</Txt>
-                    </View>
-                  </Press>
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                    <Btn label="Fikk svar" kind="soft" icon="check" style={{ height: 32 }} onPress={() => { anim(); A.setWaiting(t.id, false); }} />
-                    <Btn label="Purr i dag" kind="soft" icon="share" style={{ height: 32 }} onPress={() => { anim(); A.addFromText('Purre: ' + t.title + (t.waiting.who ? ' (' + t.waiting.who + ')' : '') + ' 10M', { date: todayKey() }); A.patch(t.id, { waiting: Object.assign({}, t.waiting, { since: Date.now() }) }); }} />
-                    <Btn label="Ferdig" kind="soft" style={{ height: 32 }} onPress={() => { anim(); A.toggleDone(t.id); }} />
-                  </View>
-                </Glass>
-              </FadeIn>
-            );
-          }) : (
-            <Glass style={{ padding: 28, alignItems: 'center', gap: 8 }}>
-              {C.glass ? <Image source={IMG.ill.hourglass} style={{ width: 130, height: 130 }} resizeMode="contain" /> : <Icon name="clock" size={30} color={C.muted} />}
-              <Txt w="x" style={{ fontSize: 16 }}>Ingen ting du venter på</Txt>
-              <Txt style={{ fontSize: 13, color: C.muted, textAlign: 'center' }}>Slå på «Venter på svar» i en oppgave når ballen ligger hos noen andre. Du får en påminnelse om å purre.</Txt>
-            </Glass>
-          )
-        ) : null}
+        {seg === 'wait' ? <FollowUp state={state} A={A} nav={nav} /> : null}
 
-        {seg === 'projects' ? (
-          projects.length ? projects.map((p, i) => (
-            <FadeIn key={p.name} delay={i * 40}>
-              <Glass style={{ padding: 16, gap: 10 }}>
-                <Press scale={0.99} onPress={() => { anim(); setOpenProj(openProj === p.name ? null : p.name); }} style={{ gap: 8 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <View style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: projHue(state, p.name).c, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>{C.glass ? <GlassFill c={projHue(state, p.name).c} /> : null}<Icon name="folder" size={18} color={C.glass ? projHue(state, p.name).t : '#FFFFFF'} stroke={2.2} /></View>
-                    <View style={{ flex: 1 }}>
-                      <Txt w="x" style={{ fontSize: 16 }}>{p.name}</Txt>
-                      <Txt w="s" style={{ fontSize: 12, color: p.status === 'late' ? C.imp : C.muted }}>{p.note}</Txt>
-                    </View>
-                    <Txt w="x" style={{ fontSize: 15, fontVariant: ['tabular-nums'] }}>{p.total ? Math.round(p.doneM / p.total * 100) : 0} %</Txt>
-                  </View>
-                  <Bar pct={p.total ? p.doneM / p.total * 100 : 0} color={p.status === 'late' ? C.imp : projHue(state, p.name).c} height={7} />
-                  <Txt style={{ fontSize: 12, color: C.muted }}>{fmtDur(p.left)} igjen · {p.open} åpne oppgaver{p.deadline ? ' · frist ' + shortDate(p.deadline) : ''}</Txt>
-                </Press>
-                {openProj === p.name ? (
-                  <View style={{ gap: 8, marginTop: 4 }}>
-                    {p.tasks.slice(0, 12).map(t => (
-                      <Press key={t.id} scale={0.98} onPress={() => nav.open('task', t.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t.done ? C.accent : C.checkOff }} />
-                        <Txt w="s" numberOfLines={1} style={{ flex: 1, fontSize: 13.5, color: t.done ? C.muted : C.text, textDecorationLine: t.done ? 'line-through' : 'none' }}>{t.title}</Txt>
-                        <Txt style={{ fontSize: 12, color: C.muted }}>{t.date ? dayTitle(t.date) : 'Innboks'}</Txt>
-                      </Press>
-                    ))}
-                    <Btn label="Prognose, timer per uke og frist" kind="soft" icon="chart" onPress={() => nav.open('project', p.name)} style={{ alignSelf: 'flex-start', height: 34 }} />
-                  </View>
-                ) : null}
-              </Glass>
-            </FadeIn>
-          )) : (
-            <Glass style={{ padding: 28, alignItems: 'center', gap: 8 }}>
-              <Image source={IMG.ill.projects} style={{ width: 150, height: 150 }} resizeMode="contain" />
-              <Txt w="x" style={{ fontSize: 16 }}>Ingen prosjekter ennå</Txt>
-              <Txt style={{ fontSize: 13, color: C.muted, textAlign: 'center' }}>Skriv #prosjektnavn bak en oppgave, f.eks. «Logo 2T #Nettside».</Txt>
-            </Glass>
-          )
-        ) : null}
+        {seg === 'projects' ? <ProjectsView state={state} nav={nav} wide={two} /> : null}
       </ScrollView>
 
       {drag ? (
@@ -299,7 +248,7 @@ export default function WeekScreen() {
         </Animated.View>
       ) : null}
 
-      {drag ? null : <Composer dateKey={target} placeholder={seg === 'inbox' ? 'Til innboksen … f.eks. Idé 30M' : 'Til ' + dayTitle(target).toLowerCase() + ' … f.eks. Rapport 1T'}
+      {drag || seg === 'wait' || seg === 'projects' || (seg === 'week' && view === 'ahead') ? null : <Composer dateKey={target} placeholder={seg === 'inbox' ? 'Til innboksen … f.eks. Idé 30 min' : 'Til ' + dayTitle(target).toLowerCase() + ' … f.eks. Rapport 1 t'}
         onSubmit={txt => { anim(); A.addFromText(txt, seg === 'inbox' ? { inbox: true } : { date: target }); }} />}
     </View>
   );

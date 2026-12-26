@@ -1,6 +1,6 @@
 // Booking-side: regner ut når du er ledig de neste dagene, og gjør bookinger om til oppgaver.
 import { planDay } from './plan';
-import { addDays, todayKey } from './dates';
+import { addDays, holiday, todayKey } from './dates';
 
 export const BOOK_DEFAULTS = { minutes: 30, from: 540, to: 960, weekend: false, days: 14, gap: 15, notice: 12 };
 
@@ -17,6 +17,7 @@ export function freeWindows(state, events, cfg, now) {
     const key = addDays(todayKey(), i);
     const dow = new Date(key + 'T12:00:00').getDay();
     if (!c.weekend && (dow === 0 || dow === 6)) continue;
+    if (((state.days || {})[key] || {}).off || holiday(key)) continue;
     const P = planDay(state, key, { events });
     const busy = P.fixed.filter(f => f.type !== 'break' && f.type !== 'habit' && !(f.type === 'block' && f.project))
       .concat(P.placed.filter(t => t.at != null && !t.done).map(t => ({ s: t.s, e: t.e })))

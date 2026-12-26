@@ -1,4 +1,4 @@
-import { projectForecast } from './week';
+import { projectForecast, spreadTasks } from './week';
 import { addDays, diffDays, fmtDur, monIdx, todayKey, uid, weekStart } from './dates';
 import { DEFAULT_SETTINGS, dayTasks, habitDone, habitOn, planDay } from './plan';
 import { repeatMatches } from './parse';
@@ -6,12 +6,19 @@ import { repeatMatches } from './parse';
 export const VERSION = 1;
 export const FOCUS0 = { taskId: null, len: 25, remain: 1500, running: false, endAt: 0, startRemain: 1500, mode: 'focus', saved: {}, streak: 0 };
 
+/** Bruker skrivemåten prosjektet alt har: «#nettside» havner i «Nettside». */
+export function projName(state, name) {
+  const n = String(name || '').trim(); if (!n) return '';
+  const low = n.toLocaleLowerCase('nb'), same = k => k && k.trim().toLocaleLowerCase('nb') === low;
+  return Object.keys(state.projects || {}).find(same) || (state.tasks.find(t => same(t.project)) || {}).project || n;
+}
+
 export function makeTask(p, extra) {
   return Object.assign({
     id: uid(), title: p.title || 'Ny oppgave', min: p.min || 15, date: null, at: p.at != null ? p.at : null,
     project: p.project || '', imp: !!p.imp, done: false, doneAt: null, actual: 0, notes: '', subs: [],
     repeat: null, tplId: null, order: Date.now(), created: Date.now()
-  }, extra || {});
+  }, p.zone ? { zone: p.zone } : {}, p.due ? { due: p.due } : {}, extra || {});
 }
 
 /** Lager forekomster av gjentakende maler for de neste dagene. */
@@ -83,7 +90,7 @@ export function dropDemo(s) {
 }
 
 export function emptyState() {
-  return { v: VERSION, tasks: [], habits: [], projects: {}, days: {}, settings: Object.assign({}, DEFAULT_SETTINGS), focusLog: [], timer: null, focus: Object.assign({}, FOCUS0), onboarded: true, seeded: false, updatedAt: Date.now() };
+  return { v: VERSION, tasks: [], habits: [], people: [], projects: {}, days: {}, settings: Object.assign({}, DEFAULT_SETTINGS), focusLog: [], timer: null, focus: Object.assign({}, FOCUS0), onboarded: true, seeded: false, updatedAt: Date.now() };
 }
 
 export function migrate(s) {
@@ -209,24 +216,8 @@ export const byNeed = (a, b) => ((a.due || '9') < (b.due || '9') ? -1 : (a.due |
 
 /** Fordeler innboks-oppgaver utover de neste dagene der det er ledig tid. */
 export function distributeInbox(state, days, opts) {
-  const inbox = state.tasks.filter(t => !t.date && !t.repeat && !t.done && !t.someday && !t.waiting).sort(byNeed);
-  if (!inbox.length) return { state, moved: 0 };
-  let s = state, moved = 0;
-  const t0 = todayKey();
-  for (const task of inbox) {
-    for (let i = 0; i < days; i++) {
-      const k = addDays(t0, i);
-      if (i === 0) continue;
-      const wd = new Date(k + 'T12:00:00').getDay();
-      if (wd === 0 || wd === 6) continue;
-      const P = planDay(s, k, opts);
-      if (P.free >= task.min) {
-        s = Object.assign({}, s, { tasks: s.tasks.map(x => (x.id === task.id ? Object.assign({}, x, { date: k, order: Date.now() + moved }) : x)) });
-        moved++; break;
-      }
-    }
-  }
-  return { state: s, moved };
+  const ids = state.tasks.filter(t => !t.date && !t.repeat && !t.done && !t.someday && !t.waiting).sort(byNeed).map(t => t.id);
+  return ids.length ? spreadTasks(state, ids, addDays(todayKey(), 1), days, opts) : { state, moved: 0, days: [] };
 }
 
 export { dayTasks, monIdx };

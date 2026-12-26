@@ -1,5 +1,5 @@
 import * as Calendar from 'expo-calendar';
-import { dkey, fromKey } from '../logic/dates';
+import { addDays, dkey, fromKey } from '../logic/dates';
 
 const CAL_NAME = 'Dagplan';
 
@@ -15,14 +15,24 @@ export async function loadEvents(days = 8) {
     const start = new Date(); start.setHours(0, 0, 0, 0);
     const end = new Date(start.getTime() + days * 86400000);
     const evs = await Calendar.getEventsAsync(ids, start, end);
-    return evs.filter(e => !e.allDay).map(e => {
+    const out = [];
+    evs.forEach(e => {
+      const src = names[e.calendarId] || 'Kalender', title = e.title || 'Avtale';
       const s = new Date(e.startDate), en = new Date(e.endDate);
-      return {
-        date: dkey(s), s: s.getHours() * 60 + s.getMinutes(),
-        e: dkey(en) === dkey(s) ? en.getHours() * 60 + en.getMinutes() : 1440,
-        title: e.title || 'Avtale', src: names[e.calendarId] || 'Kalender'
-      };
+      if (e.allDay) {
+        // Android lagrer heldagsavtaler i UTC, med slutt dagen etter
+        const u = d => d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+        const last = u(new Date(en.getTime() - 1));
+        for (let k = u(s), i = 0; i < 60 && (k <= last || i === 0); i++, k = addDays(k, 1)) out.push({ date: k, s: 0, e: 0, allDay: true, title, src });
+        return;
+      }
+      // Går avtalen over midnatt, får hver dag sin del
+      for (let k = dkey(s), i = 0; i < 14 && k <= dkey(en); i++, k = addDays(k, 1)) {
+        const a = i ? 0 : s.getHours() * 60 + s.getMinutes(), z = k === dkey(en) ? en.getHours() * 60 + en.getMinutes() : 1440;
+        if (z > a) out.push({ date: k, s: a, e: z, title, src });
+      }
     });
+    return out;
   } catch (e) { return null; }
 }
 
@@ -50,12 +60,13 @@ export async function exportDay(key, placed) {
     const d1 = new Date(d0.getTime() + 2 * 86400000);
     const old = await Calendar.getEventsAsync([id], d0, d1);
     for (const e of old) { if (dkey(new Date(e.startDate)) === key) await Calendar.deleteEventAsync(e.id); }
+    const at = m => new Date(d0.getFullYear(), d0.getMonth(), d0.getDate(), 0, Math.round(m)); // riktig også når klokka stilles
     let n = 0;
     for (const t of placed) {
       if (t.done) continue;
       await Calendar.createEventAsync(id, {
         title: t.title, notes: (t.project ? '#' + t.project + '\n' : '') + (t.notes || ''),
-        startDate: new Date(d0.getTime() + t.s * 60000), endDate: new Date(d0.getTime() + t.e * 60000), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
+        startDate: at(t.s), endDate: at(t.e), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone
       });
       n++;
     }

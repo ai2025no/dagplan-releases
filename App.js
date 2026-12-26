@@ -26,7 +26,11 @@ import { getInitialShare, onShare } from './modules/dagplan-share';
 import { hideLive, liveAvailable, showLive } from './modules/dagplan-share/live';
 import { fmtClock as mmssApp } from './src/logic/focus';
 import { CURRENT, checkUpdate, fetchOta } from './src/native/update';
+import { still } from './src/native/motion';
 import { pauseSound, playSfx, playSound, setVolume } from './src/native/sound';
+import { scopeTasks } from './src/logic/week';
+import { ContactSheet, DumpSheet, GotoSheet, PersonSheet, SearchSheet } from './src/sheets/PlusSheets';
+import { CleanSheet, NewDaySheet, PauseSheet } from './src/sheets/NewDaySheets';
 import { cancelNudge, hideOngoing, scheduleNudge, showOngoing } from './src/native/notify';
 import { C, applyAccent, applyTheme, paletteOf, projHue } from './src/theme';
 import { rememberInsets, syncStyles } from './src/components/ui';
@@ -38,7 +42,7 @@ import { initNotifications, onNotificationOpen, rescheduleAll } from './src/nati
 import { loadEvents } from './src/native/calendar';
 import { updateWidget } from './src/widget/update';
 import { setHaptics } from './src/native/haptics';
-import { addDays, clock, fmtDur, todayKey } from './src/logic/dates';
+import { addDays, clock, diffDays, fmtDur, todayKey } from './src/logic/dates';
 
 try { SplashScreen.preventAutoHideAsync(); } catch (e) {}
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -93,6 +97,14 @@ function Shell() {
     return () => { sub.remove(); clearInterval(iv); };
   }, [state && state.onboarded]);
 
+  // Første gang du åpner appen en ny dag med noe ugjort: spør én gang, så er det gjort
+  const note = state && state.onboarded ? state.carryNote : null;
+  useEffect(() => {
+    if (!note || note.mode !== 'ask' || note.date !== todayKey() || note.asked) return undefined;
+    const tm = setTimeout(() => { if (navRef0.current.sheet) return; A.askedCarry(); navRef0.current.open('newday'); }, 700);
+    return () => clearTimeout(tm);
+  }, [note, nav.sheet]);
+
   // Synk med skyen (bare når du er logget inn)
   useCloud(state, events, A);
 
@@ -100,8 +112,10 @@ function Shell() {
   useEffect(() => {
     if (!state || !state.onboarded) return undefined;
     const t0 = getInitialShare();
-    if (t0) setTimeout(() => A.addShared(t0), 400);
-    return onShare(t => { if (t) A.addShared(t); });
+    // Flere linjer blir flere oppgaver, og du ser over før de legges inn
+    const take = t => { if (/\S\s*\n\s*\S/.test(t) && !/https?:\/\//.test(t)) navRef0.current.open('dump', t); else A.addShared(t); };
+    if (t0) setTimeout(() => take(t0), 400);
+    return onShare(t => { if (t) take(t); });
   }, [state && state.onboarded]);
 
   // Snarveier (hold på app-ikonet) og widgeten åpner appen med dagplan://-lenker
@@ -192,6 +206,7 @@ function Shell() {
   }), []);
 
   useEffect(() => {
+    if (still()) { a.setValue(1); return; }
     a.setValue(0);
     Animated.timing(a, { toValue: 1, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [nav.tab]);
@@ -201,14 +216,14 @@ function Shell() {
   useEffect(() => onNotificationOpen(d => {
     if (d.kind === 'evening') nav.open('evening');
     else if (d.kind === 'review') nav.open('review');
-    else if (d.kind === 'morning') { nav.setDate(todayKey()); nav.setTab('day'); nav.open('morning'); }
+    else if (d.kind === 'morning') { nav.setDate(todayKey()); nav.setTab('day'); nav.open(scopeTasks(state, 'late').length ? 'newday' : 'morning'); }
     else if (d.kind === 'weekReview') nav.open('weekReview');
     else if (d.kind === 'booking') { if (d.date) nav.setDate(d.date); nav.setTab('day'); }
     else if (d.kind === 'oss') { if (d.date) nav.setDate(d.date); nav.setTab('day'); }
     else if (d.kind === 'inbox') { nav.setTab('week'); }
     else if (d.kind === 'task' || d.kind === 'alarm') { if (d.date) nav.setDate(d.date); nav.setTab('day'); }
     else if (d.kind === 'focus') nav.setTab('focus');
-  }), [nav]);
+  }), [nav, state]);
 
   useEffect(() => { if (state) setHaptics(state.settings.haptics !== false); }, [state && state.settings.haptics]);
 
@@ -216,7 +231,7 @@ function Shell() {
   useEffect(() => {
     let alive = true;
     if (!calOn) { setEvents([]); return; }
-    loadEvents(8).then(ev => { if (alive && ev) setEvents(ev); });
+    loadEvents(90).then(ev => { if (alive && ev) setEvents(ev); });
     return () => { alive = false; };
   }, [calOn, nav.tick]);
 
@@ -227,7 +242,19 @@ function Shell() {
     t.current = setTimeout(() => { rescheduleAll(state, events); updateWidget(state, events); }, 1500);
   }, [state, events]);
 
-  useEffect(() => { if (nav.date < todayKey()) nav.setDate(todayKey()); }, [nav.tick]);
+  // Ny dato, eller tilbake etter en halvtime: begynn på i dag, ikke der du slapp i går
+  const last = useRef({ day: todayKey(), at: Date.now() });
+  const fresh = () => {
+    const t = todayKey(), away = Date.now() - last.current.at > 1800000;
+    if (t !== last.current.day || away) { nav.setDate(t); nav.refresh(); }
+    last.current = { day: t, at: Date.now() };
+  };
+  const freshRef = useRef(fresh); freshRef.current = fresh;
+  useEffect(() => { if (todayKey() !== last.current.day) freshRef.current(); else last.current.at = AppState.currentState === 'active' ? Date.now() : last.current.at; }, [nav.tick]);
+  useEffect(() => { const sub = AppState.addEventListener('change', x => { if (x === 'active') freshRef.current(); else last.current.at = Date.now(); }); return () => sub.remove(); }, []);
+
+  // Rutiner lages 14 dager fram. Blar du lenger, lages de fram til dagen du ser på
+  useEffect(() => { const n = diffDays(todayKey(), nav.date); if (state && n >= 14) A.fillRepeats(Math.min(n, 370) + 1); }, [nav.date]);
 
   const Screen = SCREENS[nav.tab] || DayScreen;
   if (!state.onboarded) return <View style={{ flex: 1 }}><StatusBar style={C.dark ? 'light' : 'dark'} /><Onboarding /></View>;
@@ -258,6 +285,14 @@ function Shell() {
       <UpdateSheet />
       <WhatsNewSheet />
       <MorningSheet />
+      <NewDaySheet />
+      <SearchSheet />
+      <GotoSheet />
+      <DumpSheet />
+      <PersonSheet />
+      <ContactSheet />
+      <CleanSheet />
+      <PauseSheet />
       <WeekReviewSheet />
       <AccountSheet />
       <ListsSheet />

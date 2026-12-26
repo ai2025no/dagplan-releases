@@ -113,16 +113,16 @@ const PEARL_D = ['#E6BDA8', '#B9A5EC', '#94B0F1'];
 export const pearl = i => (C.dark ? PEARL_D : PEARL)[i];
 export const GLASS = {
   light: {
-    bg: '#EFEFFA', text: '#1B1C3A', muted: '#4A4E6E', alt: '#6E7FD8', ink: '#6164DA', inkTop: '#7F72DE',
-    card: 'rgba(255,255,255,0.56)', cardStrong: 'rgba(255,255,255,0.74)', cardBorder: 'rgba(255,255,255,0.86)', chip: 'rgba(255,255,255,0.68)',
+    bg: '#F3F3FC', text: '#1B1C3A', muted: '#4A4E6E', alt: '#6E7FD8', ink: '#6164DA', inkTop: '#7F72DE',
+    card: 'rgba(255,255,255,0.62)', cardStrong: 'rgba(255,255,255,0.80)', cardBorder: 'rgba(255,255,255,0.92)', chip: 'rgba(255,255,255,0.72)',
     sheet: '#F4F3FC', field: 'rgba(255,255,255,0.82)', faint: 'rgba(92,84,160,0.13)', line: 'rgba(92,84,160,0.11)', ghost: 'rgba(98,90,180,0.08)',
     checkOff: 'rgba(98,90,180,0.36)', switchOff: '#CBCBE2', gap: 'rgba(98,90,180,0.28)', ghostBar: 'rgba(98,90,180,0.12)',
     scrim: 'rgba(38,32,84,0.38)', placeholder: 'rgba(48,46,96,0.74)', bar: 'rgba(252,251,255,0.97)', overlay: 'rgba(255,255,255,0)', okBg: 'rgba(141,178,238,0.26)', okText: '#33569B',
     imp: '#A83C63', warnBg: 'rgba(238,176,196,0.36)', glyph: '#4448A8', groove: 'rgba(146,128,232,0.17)',
-    shadow: 'inset 0px 1px 1px rgba(255,255,255,0.95), 0px 10px 26px rgba(86,74,160,0.10)',
-    shadowRow: 'inset 0px 1px 1px rgba(255,255,255,0.95), 0px 3px 10px rgba(86,74,160,0.07)',
-    shadowUp: 'inset 0px 1px 1px rgba(255,255,255,1), 0px 14px 34px rgba(86,74,160,0.22)',
-    shadowInk: 'inset 0px 1px 1px rgba(255,255,255,0.55), inset 0px -6px 10px rgba(50,44,140,0.16), 0px 6px 14px rgba(88,84,200,0.30)',
+    shadow: 'inset 0px 1px 1px rgba(255,255,255,0.95), 0px 1px 2px rgba(74,64,150,0.05), 0px 12px 30px rgba(86,74,160,0.09)',
+    shadowRow: 'inset 0px 1px 1px rgba(255,255,255,0.95), 0px 1px 2px rgba(74,64,150,0.05), 0px 4px 12px rgba(86,74,160,0.06)',
+    shadowUp: 'inset 0px 1px 1px rgba(255,255,255,1), 0px 2px 6px rgba(74,64,150,0.06), 0px 16px 36px rgba(86,74,160,0.18)',
+    shadowInk: 'inset 0px 1px 1px rgba(255,255,255,0.55), inset 0px -6px 10px rgba(50,44,140,0.16), 0px 5px 12px rgba(88,84,200,0.24)',
     shadowPearl: 'inset 0px 2px 2px rgba(255,255,255,0.95), inset 0px -8px 14px rgba(120,104,214,0.18), 0px 10px 24px rgba(104,90,190,0.26)'
   },
   dark: {
@@ -142,6 +142,8 @@ export const GLASS = {
 /** Avstand, radius og tekst: bruk disse i nye flater. */
 export const SP = { xs: 4, s: 8, m: 12, l: 16, xl: 24, xxl: 32 };
 export const RAD = { tag: 10, row: 20, card: 26, sheet: 34 };
+/** Vekt i Glass: ett hakk lettere enn Klassisk. Hierarkiet kommer av størrelse og farge, ikke av at alt er fett. */
+export const WG = { x: 'b', b: 's', s: 's', m: 'm', r: 'r' };
 export const TY = { display: 34, h1: 24, h2: 18, body: 15, small: 12.5, micro: 11 };
 
 let themeNow = null;

@@ -4,6 +4,7 @@ import { C } from '../theme';
 import Icon from './Icon';
 import FocusRing from './FocusRing';
 import { Background, Txt } from './ui';
+import { F } from '../theme';
 import { fmtClock, liveRemain } from '../logic/focus';
 import { clock } from '../logic/dates';
 import { haptic } from '../native/haptics';
@@ -56,7 +57,7 @@ export default function FullFocus({ visible, focus, title, color, onClose, onTog
         <Txt w="x" numberOfLines={2} style={{ fontSize: Math.min(30, size / 14), textAlign: 'center', letterSpacing: -0.6, maxWidth: size * 1.1 }}>{title}</Txt>
         <FocusRing size={size} stroke={C.glass ? Math.max(18, size / 20) : Math.max(12, size / 26)} pct={pct} color={color} total={total}
           onDrag={setDragSec} onDragEnd={s => { setDragSec(null); onSetElapsed(s); }}>
-          <Txt w="x" style={{ fontSize: size / (remain >= 3600 ? 6.4 : 4.6), letterSpacing: -2, fontVariant: ['tabular-nums'] }}>{fmtClock(remain)}</Txt>
+          <Txt w="x" style={{ fontSize: size / (remain >= 3600 ? 6.4 : 4.6), letterSpacing: C.glass ? -size / 110 : -2, ...(C.glass ? { fontFamily: F.s } : null), fontVariant: ['tabular-nums'] }}>{fmtClock(remain)}</Txt>
           <Txt style={{ fontSize: Math.max(14, size / 22), color: C.muted, marginTop: 4 }}>
             {dragSec != null ? 'brukt ' + fmtClock(dragSec) : focus.running ? 'ferdig ' + clock(end.getHours() * 60 + end.getMinutes()) : 'pauset · trykk for å fortsette'}
           </Txt>

@@ -70,28 +70,40 @@ export const IMG = {
   appIcon: require('../assets/icon.png')
 };
 
-// Glass-ikoner (3D) per ikonnavn i Icon.js. Brukes av Tile når det finnes et bilde.
+// Glass-ikoner per ikonnavn i Icon.js, tegnet for 22–44 px: ett perlemorfat, én lyskilde og én mettet figur.
+// Myk firkant = kategori, runding = status/handling (hake, pluss, start), varm figur = varsel, rekke, hjerte og viktig.
+// Kildefilene i assets/ic (stor størrelse) er urørt.
 const ic = {
-  done: require('../assets/ic/done.webp'), plus: require('../assets/ic/plus.webp'), inbox: require('../assets/ic/inbox.webp'),
-  focus: require('../assets/ic/focus.webp'), stopwatch: require('../assets/ic/stopwatch.webp'), clock: require('../assets/ic/clock.webp'),
-  calendar: require('../assets/ic/calendar.webp'), wand: require('../assets/ic/wand.webp'), list: require('../assets/ic/list.webp'),
-  settings: require('../assets/ic/settings.webp'), bell: require('../assets/ic/bell.webp'), chart: require('../assets/ic/chart.webp'),
-  moon: require('../assets/ic/moon.webp'), flame: require('../assets/ic/flame.webp'), lunch: require('../assets/ic/lunch.webp'),
-  sun: require('../assets/ic/sun.webp'), coffee: require('../assets/ic/coffee.webp'), carry: require('../assets/ic/carry.webp'),
-  trash: require('../assets/ic/trash.webp'), users: require('../assets/ic/users.webp'), heart: require('../assets/ic/heart.webp'),
-  sync: require('../assets/ic/sync.webp'), sparkle: require('../assets/ic/sparkle.webp'), lock: require('../assets/ic/lock.webp'),
-  doc: require('../assets/ic/doc.webp'), flag: require('../assets/ic/flag.webp'), folder: require('../assets/ic/folder.webp'),
-  calcheck: require('../assets/ic/calcheck.webp'), leaf: require('../assets/ic/leaf.webp'), mail: require('../assets/ic/mail.webp'),
-  drop: require('../assets/ic/drop.webp'), shoe: require('../assets/ic/shoe.webp')
+  done: require('../assets/icg/done.webp'), plus: require('../assets/icg/plus.webp'), inbox: require('../assets/icg/inbox.webp'), focus: require('../assets/icg/focus.webp'),
+  stopwatch: require('../assets/icg/stopwatch.webp'), clock: require('../assets/icg/clock.webp'), calendar: require('../assets/icg/calendar.webp'), calcheck: require('../assets/icg/calcheck.webp'),
+  wand: require('../assets/icg/wand.webp'), list: require('../assets/icg/list.webp'), settings: require('../assets/icg/settings.webp'), bell: require('../assets/icg/bell.webp'),
+  chart: require('../assets/icg/chart.webp'), moon: require('../assets/icg/moon.webp'), flame: require('../assets/icg/flame.webp'), lunch: require('../assets/icg/lunch.webp'),
+  sun: require('../assets/icg/sun.webp'), coffee: require('../assets/icg/coffee.webp'), carry: require('../assets/icg/carry.webp'), trash: require('../assets/icg/trash.webp'),
+  users: require('../assets/icg/users.webp'), heart: require('../assets/icg/heart.webp'), sync: require('../assets/icg/sync.webp'), sparkle: require('../assets/icg/sparkle.webp'),
+  lock: require('../assets/icg/lock.webp'), doc: require('../assets/icg/doc.webp'), flag: require('../assets/icg/flag.webp'), folder: require('../assets/icg/folder.webp'),
+  leaf: require('../assets/icg/leaf.webp'), mail: require('../assets/icg/mail.webp'), drop: require('../assets/icg/drop.webp'), shoe: require('../assets/icg/shoe.webp'),
+  play: require('../assets/icg/play.webp'), pause: require('../assets/icg/pause.webp'), alert: require('../assets/icg/alert.webp'), star: require('../assets/icg/star.webp'),
+  split: require('../assets/icg/split.webp'), mic: require('../assets/icg/mic.webp'), hourglass: require('../assets/icg/hourglass.webp'), rain: require('../assets/icg/rain.webp'),
+  wave: require('../assets/icg/wave.webp'), noise: require('../assets/icg/noise.webp'), mute: require('../assets/icg/mute.webp'), book: require('../assets/icg/book.webp'),
+  phone: require('../assets/icg/phone.webp'), ball: require('../assets/icg/ball.webp'), paw: require('../assets/icg/paw.webp'), car: require('../assets/icg/car.webp'),
+  home: require('../assets/icg/home.webp'), card: require('../assets/icg/card.webp'), gift: require('../assets/icg/gift.webp'), dumbbell: require('../assets/icg/dumbbell.webp'),
+  bag: require('../assets/icg/bag.webp'), laptop: require('../assets/icg/laptop.webp'), plane: require('../assets/icg/plane.webp'), camera: require('../assets/icg/camera.webp'),
+  music: require('../assets/icg/music.webp'), health: require('../assets/icg/health.webp'), cake: require('../assets/icg/cake.webp'), chat: require('../assets/icg/chat.webp'),
+  bike: require('../assets/icg/bike.webp'), game: require('../assets/icg/game.webp'), bed: require('../assets/icg/bed.webp'),
+  archive: require('../assets/icg/archive.webp'), pin: require('../assets/icg/pin.webp'), search: require('../assets/icg/search.webp'), undo: require('../assets/icg/undo.webp')
 };
 export const GLASS_IC = {
+  alert: ic.alert, archive: ic.archive, hourglass: ic.hourglass, mic: ic.mic, mute: ic.mute, noise: ic.noise, pause: ic.pause, pin: ic.pin, play: ic.play, rain: ic.rain, search: ic.search, split: ic.split, undo: ic.undo, wave: ic.wave,
   check: ic.done, plus: ic.plus, inbox: ic.inbox, focus: ic.focus, timer: ic.stopwatch, clock: ic.clock,
   cal: ic.calendar, week: ic.calcheck, habit: ic.calcheck, wand: ic.wand, list: ic.list, settings: ic.settings,
   bell: ic.bell, chart: ic.chart, moon: ic.moon, moonStar: ic.moon, flame: ic.flame, lunch: ic.lunch, sun: ic.sun,
   coffee: ic.coffee, move: ic.carry, rotate: ic.carry, repeat: ic.sync, trash: ic.trash, users: ic.users, heart: ic.heart,
-  spark: ic.sparkle, star: ic.sparkle, lock: ic.lock, note: ic.doc, book: ic.doc, flag: ic.flag, folder: ic.folder,
-  leaf: ic.leaf, share: ic.mail, drop: ic.drop, run: ic.shoe
+  spark: ic.sparkle, star: ic.star, lock: ic.lock, note: ic.doc, book: ic.book, flag: ic.flag, folder: ic.folder,
+  leaf: ic.leaf, share: ic.mail, drop: ic.drop, run: ic.shoe, play: ic.play, pause: ic.pause, alert: ic.alert, split: ic.split,
+  mic: ic.mic, hourglass: ic.hourglass, rain: ic.rain, wave: ic.wave, noise: ic.noise, mute: ic.mute
 };
+/** Formen i dag, 1–5, som små glasskuler (kjølig → varm). Klassisk beholder emojiene. */
+export const MOOD_IMG = [require('../assets/mood/1.webp'), require('../assets/mood/2.webp'), require('../assets/mood/3.webp'), require('../assets/mood/4.webp'), require('../assets/mood/5.webp')];
 
 export function badgeForStreak(n) {
   if (n >= 100) return IMG.badge.flame100;
@@ -113,7 +125,7 @@ export function bgFor(tab) {
 export function glassBg(name, dark) {
   const G = IMG.glassBg;
   if (dark) return name === 'focus' ? [G.nightFocus, '#10142A'] : [G.night, '#10142A'];
-  const m = { default: [G.day, '#E3EAFA'], morning: [G.morning, '#EEEBFA'], evening: [G.evening, '#D9DBF6'], dusk: [G.evening, '#D9DBF6'], focus: [G.focus, '#E0E5FA'], night: [G.night, '#E3EAFA'] }[name];
+  const m = { default: [G.day, '#ECEFFB'], morning: [G.morning, '#F1EFFB'], evening: [G.evening, '#E2E3F8'], dusk: [G.evening, '#E2E3F8'], focus: [G.focus, '#E8EBFB'], night: [G.night, '#ECEFFB'] }[name];
   return m || [IMG.bg[name] || G.day, '#EEEBF8'];
 }
 
@@ -127,7 +139,31 @@ export function flameFor(streak) {
 
 // Aktivitetsikoner valgt fra tekst (src/logic/activity.js). Til egne 3D-bilder finnes, brukes nærmeste glassikon.
 import { ACT_FALLBACK, activityFor } from './logic/activity';
-const ACT_IMG = {}; // fylles med require('../assets/act/<nøkkel>.webp') når bildene kommer
+const ACT_IMG = {
+  art: require('../assets/act/art.webp'), basketball: require('../assets/act/basketball.webp'), beach: require('../assets/act/beach.webp'), bible: require('../assets/act/bible.webp'),
+  bike: require('../assets/act/bike.webp'), birthday: require('../assets/act/birthday.webp'), bizztrip: require('../assets/act/bizztrip.webp'), boardgame: require('../assets/act/boardgame.webp'),
+  book: require('../assets/act/book.webp'), breathe: require('../assets/act/breathe.webp'), cabin: require('../assets/act/cabin.webp'), call: require('../assets/act/call.webp'),
+  camera: require('../assets/act/camera.webp'), camping: require('../assets/act/camping.webp'), canoe: require('../assets/act/canoe.webp'), car: require('../assets/act/car.webp'),
+  cat: require('../assets/act/cat.webp'), chat: require('../assets/act/chat.webp'), church: require('../assets/act/church.webp'), cinema: require('../assets/act/cinema.webp'),
+  clean: require('../assets/act/clean.webp'), code: require('../assets/act/code.webp'), concert: require('../assets/act/concert.webp'), cook: require('../assets/act/cook.webp'),
+  dentist: require('../assets/act/dentist.webp'), doctor: require('../assets/act/doctor.webp'), dog: require('../assets/act/dog.webp'), email: require('../assets/act/email.webp'),
+  family: require('../assets/act/family.webp'), fishing: require('../assets/act/fishing.webp'), floorball: require('../assets/act/floorball.webp'), football: require('../assets/act/football.webp'),
+  friends: require('../assets/act/friends.webp'), gaming: require('../assets/act/gaming.webp'), garden: require('../assets/act/garden.webp'), gift: require('../assets/act/gift.webp'),
+  golf: require('../assets/act/golf.webp'), groceries: require('../assets/act/groceries.webp'), gym: require('../assets/act/gym.webp'), haircut: require('../assets/act/haircut.webp'),
+  handball: require('../assets/act/handball.webp'), hike: require('../assets/act/hike.webp'), hockey: require('../assets/act/hockey.webp'), holiday: require('../assets/act/holiday.webp'),
+  home: require('../assets/act/home.webp'), invoice: require('../assets/act/invoice.webp'), journal: require('../assets/act/journal.webp'), kids: require('../assets/act/kids.webp'),
+  laptop: require('../assets/act/laptop.webp'), laundry: require('../assets/act/laundry.webp'), letter: require('../assets/act/letter.webp'), meal: require('../assets/act/meal.webp'),
+  meditate: require('../assets/act/meditate.webp'), meeting: require('../assets/act/meeting.webp'), money: require('../assets/act/money.webp'), music: require('../assets/act/music.webp'),
+  package: require('../assets/act/package.webp'), padel: require('../assets/act/padel.webp'), partner: require('../assets/act/partner.webp'), party: require('../assets/act/party.webp'),
+  paw: require('../assets/act/paw.webp'), pill: require('../assets/act/pill.webp'), plant: require('../assets/act/plant.webp'), podcast: require('../assets/act/podcast.webp'),
+  pray: require('../assets/act/pray.webp'), presentation: require('../assets/act/presentation.webp'), restaurant: require('../assets/act/restaurant.webp'), run: require('../assets/act/run.webp'),
+  shopping: require('../assets/act/shopping.webp'), shower: require('../assets/act/shower.webp'), ski: require('../assets/act/ski.webp'), sleep: require('../assets/act/sleep.webp'),
+  snow: require('../assets/act/snow.webp'), study: require('../assets/act/study.webp'), swim: require('../assets/act/swim.webp'), tennis: require('../assets/act/tennis.webp'),
+  theater: require('../assets/act/theater.webp'), tools: require('../assets/act/tools.webp'), train: require('../assets/act/train.webp'), travel: require('../assets/act/travel.webp'),
+  trip: require('../assets/act/trip.webp'), vaccine: require('../assets/act/vaccine.webp'), video: require('../assets/act/video.webp'), videocall: require('../assets/act/videocall.webp'),
+  visit: require('../assets/act/visit.webp'), volleyball: require('../assets/act/volleyball.webp'), website: require('../assets/act/website.webp'), wedding: require('../assets/act/wedding.webp'),
+  work: require('../assets/act/work.webp'), write: require('../assets/act/write.webp'), xmas: require('../assets/act/xmas.webp'), yoga: require('../assets/act/yoga.webp')
+};
 /** Glassbilde for en tekst, eller null når ingen aktivitet kjennes igjen. */
 export function actImage(text) {
   const k = activityFor(text);

@@ -5,6 +5,10 @@ import { exportBackup, pickBackup } from '../native/backup';
 import { playSfx } from '../native/sound';
 import { WeekBars } from '../components/Charts';
 import { projectBias } from '../logic/learn';
+import { carryMode } from '../logic/week';
+import { CARRY } from './NewDaySheets';
+import ProjectRoom from '../components/ProjectRoom';
+import { MonthPick } from '../components/DatePick';
 import { projectForecast, projectWeeks } from '../logic/week';
 import { kr } from './TimeSheets';
 import Icon from '../components/Icon';
@@ -188,6 +192,21 @@ export function SettingsSheet() {
         <Sep />
         <Toggle icon="lunch" tint={T.rav} label="Lunsj" sub={clock(S.lunchAt) + '–' + clock(S.lunchAt + 30) + ' holdes fri'} value={S.lunch} onChange={v => set('lunch', v)} />
         {S.lunch ? <View style={{ flexDirection: 'row', gap: 6, paddingBottom: 10, paddingLeft: 44 }}>{[660, 690, 720, 750].map(m => <Chip key={m} small label={clock(m)} active={S.lunchAt === m} onPress={() => set('lunchAt', m)} />)}</View> : null}
+        <Sep />
+        <View style={{ paddingVertical: 12, gap: 10 }}>
+          <View><Txt w="s">Arbeidsdager</Txt><Txt style={{ fontSize: 12, color: C.muted }}>På andre dager finnes ingen lunsj, slutt-tid eller «for mye»</Txt></View>
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            {[1, 2, 3, 4, 5, 6, 0].map((w, i) => {
+              const wd = S.workDays || [1, 2, 3, 4, 5], on = wd.indexOf(w) >= 0;
+              return <Press key={w} onPress={() => set('workDays', on ? wd.filter(x => x !== w) : wd.concat([w]))} accessibilityLabel={['Mandag', 'Tirsdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lørdag', 'Søndag'][i]} accessibilityState={{ selected: on }} style={[{ flex: 1, maxWidth: 48, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center' }, on ? st.ink : st.field]}><Txt w="b" style={{ color: on ? '#FFFFFF' : C.text }}>{'MTOTFLS'[i]}</Txt></Press>;
+            })}
+          </View>
+        </View>
+        <Sep />
+        <Toggle icon="heart" tint={T.rose} label="Skill jobb og privat" sub="Middag, trening og familie legges etter jobb, og gjør aldri arbeidsdagen full" value={!!S.zones} onChange={v => set('zones', v)} />
+        {S.zones ? <View style={{ paddingBottom: 12, paddingLeft: 44, gap: 8 }}><Txt style={{ fontSize: 12.5, color: C.muted }}>Privat tid starter</Txt><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{[930, 960, 990, 1020, 1050, 1080].map(m => <Chip key={m} small label={clock(m)} active={(S.privFrom || 1020) === m} onPress={() => set('privFrom', m)} />)}</View></View> : null}
+        <Sep />
+        <Toggle icon="sun" tint={T.rav} label="Røde dager er fri" sub="Norske helligdager" value={S.holidays !== false} onChange={v => set('holidays', v)} />
       </Group>
       ) : null}
 
@@ -252,12 +271,15 @@ export function SettingsSheet() {
 
       {page === 'plan' ? (
       <Group>
-        <Toggle icon="rotate" tint={T.rav} label="Flytt ugjorte til neste dag" sub="Det du ikke rakk legges øverst neste dag – du får velge hva som skal hvor" value={S.autoCarry !== false} onChange={v => set('autoCarry', v)} />
+        <View style={{ paddingVertical: 12, gap: 10 }}>
+          <View><Txt w="s">Når en ny dag starter</Txt><Txt style={{ fontSize: 12, color: C.muted }}>Hva skjer med det du ikke rakk?</Txt></View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{CARRY.map(([k, l]) => <Chip key={k} small label={l} active={carryMode(S) === k} onPress={() => set('carryMode', k)} />)}</View>
+        </View>
         <Sep />
         <Toggle icon="cal" tint={T.hav} label="Hent fra kalender" sub="Avtaler blir faste blokker i dagen" value={S.cal} onChange={v => set('cal', v)} />
         <Sep />
         <Sep />
-        <Toggle icon="clock" tint={T.rav} label="Buffer etter store oppgaver" sub="10 min etter alt over 1 time" value={S.buffer} onChange={v => set('buffer', v)} />
+        <Toggle icon="clock" tint={T.rav} label="Luft etter store oppgaver" sub="10 min etter alt over 1 time" value={S.buffer} onChange={v => set('buffer', v)} />
         <Sep />
         <Toggle icon="timer" tint={T.korall} label="Spør om brukt tid når jeg krysser av" sub="Juster tiden (f.eks. 10 i stedet for 15 min) før oppgaven merkes ferdig" value={!!S.askTime} onChange={v => set('askTime', v)} />
         <Sep />
@@ -265,9 +287,9 @@ export function SettingsSheet() {
         <Sep />
         <Toggle icon="inbox" tint={T.hav} label="Forslag fra innboksen" sub="Vis oppgaver som får plass når dagen har ledig tid" value={!S.noSuggest} onChange={v => set('noSuggest', !v)} />
         <Sep />
-        <Toggle icon="flag" tint={T.rose} label="Realitetssjekk" sub="Si fra når planen er for optimistisk ut fra hvor lang tid ting faktisk tar" value={S.realityCheck !== false} onChange={v => set('realityCheck', v)} />
+        <Toggle icon="flag" tint={T.rose} label="Si fra når planen er for optimistisk" sub="Si fra når planen er for optimistisk ut fra hvor lang tid ting faktisk tar" value={S.realityCheck !== false} onChange={v => set('realityCheck', v)} />
         <Sep />
-        <Toggle icon="cal" tint={T.rav} label="Buffer-fredag" sub={S.fridayBuffer ? 'Fredag slutter ' + clock(Math.max(S.start + 120, S.end - (S.fridayBufferMin || 120))) + ' – resten holdes til det som sklir' : 'Hold fredag ettermiddag ledig til det som sklir'} value={!!S.fridayBuffer} onChange={v => set('fridayBuffer', v)} />
+        <Toggle icon="cal" tint={T.rav} label="Ledig fredag ettermiddag" sub={S.fridayBuffer ? 'Fredag slutter ' + clock(Math.max(S.start + 120, S.end - (S.fridayBufferMin || 120))) + ' – resten holdes til det som sklir' : 'Hold fredag ettermiddag ledig til det som sklir'} value={!!S.fridayBuffer} onChange={v => set('fridayBuffer', v)} />
         {S.fridayBuffer ? <View style={{ flexDirection: 'row', gap: 6, paddingBottom: 10, paddingLeft: 44 }}>{[60, 120, 180].map(m => <Chip key={m} small label={fmtDur(m)} active={(S.fridayBufferMin || 120) === m} onPress={() => set('fridayBufferMin', m)} />)}</View> : null}
         <Sep />
         <Row icon="list" label={'Tidsblokker' + ((S.blocks || []).length ? ' · ' + S.blocks.length : '')} hint="F.eks. «Dyp jobb 09–11» for ett prosjekt" onPress={() => nav.open('blocks')} />
@@ -395,6 +417,10 @@ export function SettingsSheet() {
           </View>
         ) : null}
         <Txt style={{ fontSize: 12, color: C.muted, paddingBottom: 12 }}>{S.lastBackup ? 'Siste kopi: ' + dateLabel(S.lastBackup).toLowerCase() : 'Ingen kopi tatt ennå'}</Txt>
+        <Sep />
+        <Row icon="trash" label="Rydd" hint="Slett eller flytt alt i et område" onPress={() => nav.open('clean')} />
+        <Row icon="rotate" label="Last inn demodata" onPress={() => sure('demo', () => { A.resetDemo(); nav.close(); })} hint={ask === 'demo' ? 'Trykk en gang til. Alt du har lagt inn byttes ut.' : undefined} />
+        <Row icon="trash" label="Tøm hele appen" color={C.imp} last onPress={() => sure('all', () => { A.clearAll(); nav.close(); })} hint={ask === 'all' ? 'Trykk en gang til. ' + (cs.user ? 'Slettes også i skyen og på PC.' : 'Alt slettes.') : undefined} />
       </Group>
       ) : null}
 
@@ -404,14 +430,12 @@ export function SettingsSheet() {
         <Sep />
         <Row icon="clock" label="Tidslogg" hint="Se og rett tiden for hver dag" onPress={() => nav.open('timelog', todayKey())} />
         <Sep />
-        <Toggle icon="spark" tint={T.skifer} label="Vibrasjon" sub="Lett haptikk på trykk og gester" value={S.haptics} onChange={v => set('haptics', v)} />
+        <Toggle icon="spark" tint={T.skifer} label="Vibrasjon" sub="Lett vibrasjon på trykk og bevegelser" value={S.haptics} onChange={v => set('haptics', v)} />
         <Sep />
-        <Row icon="star" label="Vis introduksjon igjen" onPress={() => { nav.close(); A.showOnboarding(); }} />
-        <Row icon="rotate" label="Last inn demodata" onPress={() => sure('demo', () => { A.resetDemo(); nav.close(); })} hint={ask === 'demo' ? 'Trykk en gang til. Alt du har lagt inn byttes ut.' : undefined} />
-        <Row icon="trash" label="Tøm alt" color={C.imp} last onPress={() => sure('all', () => { A.clearAll(); nav.close(); })} hint={ask === 'all' ? 'Trykk en gang til. ' + (cs.user ? 'Slettes også i skyen og på PC.' : 'Alt slettes.') : undefined} />
+        <Row icon="star" label="Vis introduksjon igjen" last onPress={() => { nav.close(); A.showOnboarding(); }} />
       </Group>
       ) : null}
-      <Txt style={{ fontSize: 12, color: C.muted, textAlign: 'center' }}>Dagplan · lagres bare på telefonen din</Txt>
+      <Txt style={{ fontSize: 12, color: C.muted, textAlign: 'center' }}>{cs.user ? 'Dagplan · synket med ' + cs.user.email : 'Dagplan · lagres bare på telefonen din'}</Txt>
     </Sheet>
   );
 }
@@ -482,6 +506,7 @@ export function ProjectSheet() {
   const dl = name ? ((state.projects || {})[name] || {}).deadline : null;
   const t = todayKey();
   const P0 = name ? (state.projects || {})[name] || {} : {};
+  const [pickDl, setPickDl] = useState(false);
   const bill = useMemo(() => {
     if (!name) return { cur: 0, prev: 0 };
     const pm = new Date(t + 'T12:00:00'); pm.setDate(1); pm.setMonth(pm.getMonth() - 1);
@@ -495,7 +520,8 @@ export function ProjectSheet() {
   const st0 = F0 ? STATUS[F0.status] : STATUS.none;
   const bias = name ? projectBias(state, name) : null;
   return (
-    <Sheet visible={visible} onClose={nav.close} title={name ? '#' + name : ''}>
+    <Sheet visible={visible} onClose={nav.close} title={name || ''}>
+      {name ? <ProjectRoom key={name} name={name} state={state} A={A} nav={nav} /> : null}
       {F0 ? (
         <View style={[st.glass, { padding: 14, borderRadius: 20, gap: 10 }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -535,9 +561,11 @@ export function ProjectSheet() {
       ) : null}
 
       <Txt w="b" style={{ fontSize: 13, color: C.muted }}>Frist</Txt>
-      <Stepper value={dl ? shortDate(dl) : 'Ingen frist'} sub={dl ? dateLabel(dl) : 'Trykk + for å sette'} onMinus={() => dl && A.setProject(name, { deadline: dl <= t ? t : addDays(dl, -1) })} onPlus={() => A.setProject(name, { deadline: dl ? addDays(dl, 1) : addDays(t, 7) })} />
+      {dl ? <Txt w="x" style={{ fontSize: 17, marginTop: -6 }}>{dateLabel(dl)}</Txt> : null}
+      {pickDl ? <MonthPick value={dl} min={t} onPick={k => { setPickDl(false); A.setProject(name, { deadline: k }); }} /> : null}
       <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
         {[['Om 1 uke', 7], ['Om 2 uker', 14], ['Om 1 måned', 30]].map(([l, n]) => <Chip key={l} small label={l} onPress={() => A.setProject(name, { deadline: addDays(t, n) })} />)}
+        <Chip small icon="cal" label="Velg dato" active={pickDl} onPress={() => setPickDl(x => !x)} />
         <Chip small label="Fjern frist" onPress={() => A.setProject(name, { deadline: null })} />
       </View>
       <Txt w="b" style={{ fontSize: 13, color: C.muted }}>Fakturerbar tid</Txt>
@@ -578,12 +606,13 @@ export function ReviewSheet() {
   const t = todayKey(), tm = addDays(t, 1);
   const P = visible ? planDay(state, t, { events }) : null;
   const done = P ? P.placed.filter(x => x.done) : [];
-  const open = P ? P.placed.filter(x => !x.done) : [];
+  const later = P ? P.placed.filter(x => !x.done && x.pinned && x.e > P.now) : [];
+  const open = P ? P.placed.filter(x => !x.done && later.indexOf(x) < 0) : [];
   return (
     <Sheet visible={visible} onClose={nav.close} title="Dagsavslutning" header={<Image source={IMG.ill.review} style={{ width: 120, height: 120, alignSelf: 'center' }} resizeMode="contain" />}>
       {P ? (
         <>
-          <Txt style={{ fontSize: 13, color: C.muted, marginTop: -8 }}>{done.length} av {P.placed.length} gjort · {fmtDur(P.doneMin)} av {fmtDur(P.total)}</Txt>
+          <Txt style={{ fontSize: 13, color: C.muted, marginTop: -8 }}>{done.length} gjort · {fmtDur(done.reduce((a, x) => a + (x.actual || x.min), 0))} arbeid{open.length ? ' · ' + open.length + ' igjen' : ''}</Txt>
           {done.length ? <Txt w="b" style={{ fontSize: 13, color: C.muted }}>Gjort – hvor lang tid tok det?</Txt> : null}
           {done.map(x => (
             <View key={x.id} style={[st.field, { padding: 12, gap: 8 }]}>
@@ -607,8 +636,16 @@ export function ReviewSheet() {
               <Chip small icon="inbox" onPress={() => A.moveTask(x.id, null)} accessibilityLabel="Til innboksen" />
             </View>
           ))}
-          {open.length ? <Btn label={'Flytt alle ' + open.length + ' til i morgen'} icon="move" onPress={() => A.moveOpen(t, tm)} /> : null}
-          {!open.length ? <Txt w="b" style={{ textAlign: 'center', marginTop: 6 }}>Alt er gjort. God kveld!</Txt> : null}
+          {open.length ? <Btn label={open.length === 1 ? 'Flytt den til i morgen' : 'Flytt alle ' + open.length + ' til i morgen'} icon="move" onPress={() => A.moveOpen(t, tm)} /> : null}
+          {open.length ? (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Btn label="Finn dager" kind="soft" icon="spark" style={{ flex: 1 }} onPress={() => A.spread(open.map(x => x.id), tm)} />
+              <Btn label="Innboks" kind="soft" icon="inbox" style={{ flex: 1 }} onPress={() => A.moveMany(open.map(x => x.id), null)} />
+              <Btn label="Slett" kind="soft" icon="trash" style={{ flex: 1 }} onPress={() => A.deleteMany(open.map(x => x.id))} />
+            </View>
+          ) : null}
+          {later.length ? <Txt style={{ fontSize: 13, color: C.muted, textAlign: 'center' }}>Blir i kveld: {later.map(x => x.title + ' ' + clock(x.s)).join(', ')}</Txt> : null}
+          {!open.length ? <Txt w="b" style={{ textAlign: 'center', marginTop: 6 }}>{later.length ? 'Resten er i orden.' : 'Alt er i orden. God kveld!'}</Txt> : null}
           <Btn label="Se morgendagen" kind="soft" icon="chevR" onPress={() => { nav.setDate(tm); nav.setTab('day'); nav.close(); }} />
         </>
       ) : null}

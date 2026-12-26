@@ -12,7 +12,9 @@ import { habitStreak } from '../logic/model';
 import { addDays, clock, isoWeek, LET, todayKey, weekStart } from '../logic/dates';
 import { repeatLabel } from '../logic/parse';
 import { haptic } from '../native/haptics';
-import { IMG, flameFor, actImage, GLASS_IC } from '../assets';
+import { IMG, MOOD_IMG, flameFor, actImage, GLASS_IC } from '../assets';
+import CountUp from '../components/CountUp';
+import { still, useStill } from '../native/motion';
 import { MOODS } from '../sheets/TimeSheets';
 
 // Tallvaner (f.eks. 10 000 skritt): større steg og graf
@@ -27,13 +29,15 @@ const EASE = { duration: 240, create: { type: 'easeInEaseOut', property: 'opacit
 /** Liten flamme som blafrer – større jo lengre rekke. */
 function Flame({ streak, size = 16 }) {
   const a = useRef(new Animated.Value(0)).current;
+  const quiet = useStill();
   useEffect(() => {
+    if (quiet || C.glass) { a.setValue(0.5); return undefined; } // i Glass står ikonet rolig: én flamme per rad som blafrer er støy
     const loop = Animated.loop(Animated.sequence([
       Animated.timing(a, { toValue: 1, duration: 520 + (streak % 5) * 40, useNativeDriver: true }),
       Animated.timing(a, { toValue: 0, duration: 640, useNativeDriver: true })
     ]));
     loop.start(); return () => loop.stop();
-  }, []);
+  }, [quiet]);
   return (
     <Animated.Image source={C.glass ? GLASS_IC.flame : flameFor(streak)} resizeMode="contain" style={{ width: C.glass ? size + 4 : size, height: C.glass ? size + 4 : size,
       transform: [{ scaleY: a.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.1] }) }, { rotate: a.interpolate({ inputRange: [0, 1], outputRange: ['-5deg', '5deg'] }) }] }} />
@@ -43,13 +47,13 @@ function Flame({ streak, size = 16 }) {
 function CheckBtn({ done, onPress, label, color }) {
   const s = useRef(new Animated.Value(1)).current;
   useEffect(() => {
-    if (done) Animated.sequence([Animated.spring(s, { toValue: 1.25, useNativeDriver: true, speed: 40, bounciness: 12 }), Animated.spring(s, { toValue: 1, useNativeDriver: true })]).start();
+    if (done && !still()) Animated.sequence([Animated.spring(s, { toValue: 1.25, useNativeDriver: true, speed: 40, bounciness: 12 }), Animated.spring(s, { toValue: 1, useNativeDriver: true })]).start();
   }, [done]);
   return (
     <Press onPress={onPress} hitSlop={8} accessibilityRole="checkbox" accessibilityState={{ checked: done }} accessibilityLabel={label}>
       {C.glass ? (
         <Animated.View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', transform: [{ scale: s }] }}>
-          {done ? <Image source={GLASS_IC.check} style={{ width: 42, height: 42 }} resizeMode="contain" />
+          {done ? <Image source={GLASS_IC.check} style={{ width: 38, height: 38 }} resizeMode="contain" />
             : <View style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: C.dark ? 'rgba(255,255,255,0.35)' : 'rgba(120,110,210,0.35)', backgroundColor: C.dark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.7)', alignItems: 'center', justifyContent: 'center' }}><Icon name="check" size={15} color={C.dark ? 'rgba(255,255,255,0.4)' : 'rgba(110,100,200,0.45)'} stroke={2.6} /></View>}
         </Animated.View>
       ) : (
@@ -97,7 +101,7 @@ function Heatmap({ grid, color, soft }) {
   return (
     <View style={{ flexDirection: 'row', gap: 4 }}>
       <View style={{ gap: 4, marginRight: 2 }}>
-        {LET.map((l, i) => <Txt key={i} style={{ height: 13, fontSize: 9, lineHeight: 13, color: C.muted, opacity: i % 2 ? 0 : 1 }}>{l}</Txt>)}
+        {LET.map((l, i) => <Txt key={i} style={{ height: 13, fontSize: C.glass ? 10.5 : 9, lineHeight: 13, color: C.muted, opacity: i % 2 ? 0 : 1 }}>{l}</Txt>)}
       </View>
       {grid.map((col, w) => (
         <View key={w} style={{ flex: 1, gap: 4 }}>
@@ -134,6 +138,7 @@ export default function HabitsScreen() {
   // Ukesoversikt: andel av planlagte vane-dager som er gjort denne uka
   let wOn = 0, wDone = 0;
   state.habits.forEach(h => { for (let d = 0; d < 7; d++) { const k = addDays(ws, d); if (k > t || !habitOn(h, k)) continue; wOn++; if (habitDone(h, k)) wDone++; } });
+  const nameW = two ? 150 : C.glass ? 104 : 92;
   const weekPct = wOn ? Math.round((wDone / wOn) * 100) : 0;
 
   return (
@@ -141,10 +146,10 @@ export default function HabitsScreen() {
       <View style={{ paddingHorizontal: 22, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <View>
           <Label>Uke {isoWeek(new Date())}</Label>
-          <Txt w="x" style={{ fontSize: 32, letterSpacing: -1.1, marginTop: 4 }}>Vaner</Txt>
+          <Txt w="x" style={{ fontSize: C.glass ? 34 : 32, letterSpacing: C.glass ? -1.2 : -1.1, marginTop: C.glass ? 3 : 4 }}>Vaner</Txt>
         </View>
         <Press onPress={() => anim(() => setOverview(v => !v))} accessibilityLabel="Vis ukeoversikt" style={[st.chipBg, { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 6, paddingRight: 12, height: 44, borderRadius: 22, marginBottom: 2 }]}>
-          <Ring size={32} stroke={4} pct={today.length ? doneN / today.length : 0}><Txt w="x" style={{ fontSize: 10 }}>{doneN}</Txt></Ring>
+          <Ring size={32} stroke={4} pct={today.length ? doneN / today.length : 0}>{C.glass ? null : <Txt w="x" style={{ fontSize: 10 }}>{doneN}</Txt>}</Ring>
           <Txt w="b" style={{ fontSize: 13 }}>{doneN}/{today.length}</Txt>
           {best >= 2 ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}><Flame streak={best} size={16} /><Txt w="b" style={{ fontSize: 13 }}>{best}</Txt></View> : null}
           <Icon name={overview ? 'up' : 'down'} size={14} color={C.muted} />
@@ -152,19 +157,20 @@ export default function HabitsScreen() {
       </View>
 
       <ScrollView style={[{ flex: 1, marginTop: 14 }, C.glass && { marginHorizontal: 8, borderRadius: 26 }]} contentContainerStyle={{ paddingHorizontal: C.glass ? 8 : 16, paddingBottom: 20, gap: C.glass ? 12 : 8 }} keyboardShouldPersistTaps="handled">
-        <Glass style={{ padding: 12, gap: 10, backgroundColor: C.glassLo }}>
+        <Glass style={C.glass ? { padding: 16, gap: 12 } : { padding: 12, gap: 10, backgroundColor: C.glassLo }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Txt w="b" style={{ fontSize: 13 }}>{mood ? 'Formen i dag' : 'Hvordan er formen i dag?'}</Txt>
+            <Txt w="b" style={{ fontSize: C.glass ? 15 : 13 }}>{mood ? 'Formen i dag' : 'Hvordan er formen i dag?'}</Txt>
             <Press onPress={() => A.dayOff(t, !isOff)} hitSlop={6} style={[st.chipBg, { height: 28, paddingHorizontal: 10, borderRadius: 14, flexDirection: 'row', alignItems: 'center', gap: 5 }, isOff && { backgroundColor: C.accentSoft }]}>
               <Icon name="moon" size={12} color={isOff ? C.accentText : C.muted} stroke={2.2} />
               <Txt w="b" style={{ fontSize: 11.5, color: isOff ? C.accentText : C.muted }}>{isOff ? 'Fri-dag · angre' : 'Ta fri i dag'}</Txt>
             </Press>
           </View>
-          <View style={{ flexDirection: 'row', gap: 6 }}>
+          <View style={C.glass ? { flexDirection: 'row', borderRadius: 24, backgroundColor: C.ghost } : { flexDirection: 'row', gap: 6 }}>
             {MOODS.map((m, i) => (
               <Press key={i} onPress={() => A.setMood(t, mood === i + 1 ? 0 : i + 1)} accessibilityLabel={'Form ' + (i + 1) + ' av 5'}
-                style={[{ flex: 1, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }, mood === i + 1 ? { backgroundColor: C.accentSoft, borderWidth: 2, borderColor: C.accent } : st.chipBg]}>
-                <Txt style={{ fontSize: 22, opacity: mood && mood !== i + 1 ? 0.45 : 1 }}>{m}</Txt>
+                style={[{ flex: 1, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }, C.glass && { height: 48, borderRadius: 24 }, mood === i + 1 ? { backgroundColor: C.accentSoft, borderWidth: C.glass ? 0 : 2, borderColor: C.accent } : C.glass ? null : st.chipBg]}>
+                {C.glass ? <Image source={MOOD_IMG[i]} style={{ width: mood === i + 1 ? 38 : 34, height: mood === i + 1 ? 38 : 34, opacity: mood && mood !== i + 1 ? 0.5 : 1 }} />
+                  : <Txt style={{ fontSize: 22, opacity: mood && mood !== i + 1 ? 0.45 : 1 }}>{m}</Txt>}
               </Press>
             ))}
           </View>
@@ -173,29 +179,29 @@ export default function HabitsScreen() {
 
         {overview ? (
           <FadeIn>
-            <Glass style={{ padding: 14, gap: 12, marginBottom: 4 }}>
+            <Glass style={C.glass ? { padding: 18, gap: 18, marginBottom: 4 } : { padding: 14, gap: 12, marginBottom: 4 }}>
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 {[[weekPct + '%', 'denne uka'], [String(best), 'lengste rekke'], [doneN + '/' + today.length, 'i dag']].map(([v, l]) => (
-                  <View key={l} style={{ flex: 1, padding: 10, borderRadius: 16, backgroundColor: C.card }}>
-                    <Txt w="x" style={{ fontSize: 20 }}>{v}</Txt>
-                    <Txt style={{ fontSize: 11.5, color: C.muted }}>{l}</Txt>
+                  <View key={l} style={C.glass ? { flex: 1 } : { flex: 1, padding: 10, borderRadius: 16, backgroundColor: C.card }}>
+                    {C.glass ? <CountUp id={'h' + l} value={parseInt(v, 10)} fmt={x => v.replace(/^\d+/, x)} style={{ fontSize: 26, letterSpacing: -0.8 }} /> : <Txt w="x" style={{ fontSize: 20 }}>{v}</Txt>}
+                    <Txt style={{ fontSize: C.glass ? 13 : 11.5, color: C.muted }}>{l}</Txt>
                   </View>
                 ))}
               </View>
               <View style={{ gap: 7 }}>
-                <View style={{ flexDirection: 'row', paddingLeft: 92 }}>
-                  {LET.map((l, d) => <Txt key={d} w="s" style={{ flex: 1, textAlign: 'center', fontSize: 10.5, color: addDays(ws, d) === t ? C.text : C.muted }}>{l}</Txt>)}
+                <View style={{ flexDirection: 'row', paddingLeft: nameW }}>
+                  {LET.map((l, d) => <Txt key={d} w="s" style={{ flex: 1, textAlign: 'center', fontSize: C.glass ? 11.5 : 10.5, color: addDays(ws, d) === t ? C.text : C.muted }}>{l}</Txt>)}
                 </View>
                 {state.habits.map(h => {
                   const hc = habitHue(h);
                   return (
                     <View key={h.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
-                      <Txt w="s" numberOfLines={1} style={{ width: 92, fontSize: 12 }}>{h.name}</Txt>
+                      <Txt w={C.glass ? 'm' : 's'} numberOfLines={1} style={{ width: nameW, fontSize: C.glass ? 13 : 12 }}>{h.name}</Txt>
                       {LET.map((l, d) => {
                         const k = addDays(ws, d), dn = habitDone(h, k), onDay = habitOn(h, k);
                         return (
                           <View key={d} style={{ flex: 1, alignItems: 'center' }}>
-                            <View style={{ width: C.glass ? 22 : 16, height: C.glass ? 22 : 16, borderRadius: C.glass ? 8 : 5, ...(C.glass && dn ? { boxShadow: 'inset 0px 2px 3px rgba(255,255,255,0.55)' } : null), backgroundColor: dn ? hc.c : !onDay ? 'transparent' : k > t ? C.ghost : hc.soft, borderWidth: k === t && !dn ? 1.5 : 0, borderColor: hc.c }} />
+                            <View style={{ width: C.glass ? (k > t || !onDay ? 6 : 24) : 16, height: C.glass ? (k > t || !onDay ? 6 : 24) : 16, marginVertical: C.glass && (k > t || !onDay) ? 9 : 0, borderRadius: C.glass ? (k > t || !onDay ? 3 : 12) : 5, ...(C.glass && dn ? { boxShadow: 'inset 0px 2px 3px rgba(255,255,255,0.55)' } : null), backgroundColor: dn ? hc.c : !onDay ? 'transparent' : k > t ? (C.glass ? C.gap : C.ghost) : hc.soft, borderWidth: k === t && !dn ? 1.5 : 0, borderColor: hc.c }} />
                           </View>
                         );
                       })}
@@ -211,11 +217,11 @@ export default function HabitsScreen() {
           <Glass style={{ padding: 22, alignItems: 'center', gap: 6 }}>
             <Image source={IMG.ill.habits} style={{ width: 140, height: 140 }} resizeMode="contain" />
             <Txt w="x" style={{ fontSize: 16 }}>Ingen vaner ennå</Txt>
-            <Txt style={{ fontSize: 13, color: C.muted, textAlign: 'center' }}>Skriv en nederst, f.eks. «Trening 45M kl7 hverdager».</Txt>
+            <Txt style={{ fontSize: 13, color: C.muted, textAlign: 'center' }}>Skriv en nederst, f.eks. «Trening 45 min kl 7 hverdager».</Txt>
           </Glass>
         ) : null}
 
-        <Columns wide={two} gap={10} left={[0, 2, 4, 6, 8, 10, 12, 14, 16, 18]}>{state.habits.map((h, i) => {
+        <Columns wide={two} gap={10} left={state.habits.map((h, i) => i).filter(i => i % 2 === 0)}>{state.habits.map((h, i) => {
           const done = habitDone(h, t), on = habitOn(h, t), n = (h.log || {})[t] || 0;
           const hc = habitHue(h);
           const isOpen = open === h.id;
@@ -225,13 +231,13 @@ export default function HabitsScreen() {
             <FadeIn key={h.id} delay={i * 30}>
               <Press scale={0.985} onPress={() => anim(() => setOpen(isOpen ? null : h.id))} onLongPress={() => { haptic('medium'); nav.open('habit', h.id); }} delayLongPress={350}
                 accessibilityLabel={h.name + (isOpen ? ', skjul detaljer' : ', vis detaljer')}
-                style={[st.glass, { padding: 10, paddingRight: 12, borderRadius: C.glass ? 24 : 20, opacity: on ? 1 : 0.65 }, isOpen && { backgroundColor: C.cardStrong, borderColor: hc.mid, padding: 12 }]}>
+                style={[st.glass, { padding: C.glass ? 12 : 10, paddingRight: 12, minHeight: C.glass ? 68 : undefined, justifyContent: 'center', borderRadius: C.glass ? 24 : 20, opacity: on ? 1 : 0.65 }, isOpen && { backgroundColor: C.cardStrong, borderColor: hc.mid, padding: 12 }]}>
                 {isOpen ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: C.glass ? 24 : 20, backgroundColor: hc.soft }} /> : null}
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                   {h.target > 1 ? (
-                    C.glass ? <Ring size={42} stroke={3.5} pct={n / h.target} color={hc.c} track={hc.soft}><Tile icon={h.icon || 'leaf'} src={actImage(h.name)} color={hc.c} size={28} /></Ring>
+                    C.glass ? <Ring size={42} stroke={3.5} pct={n / h.target} color={hc.c} track={hc.soft}><Tile icon={h.icon || 'leaf'} src={actImage(h.name)} color={hc.c} size={24} /></Ring>
                     : <Ring size={38} stroke={3.5} pct={n / h.target} color={hc.c} track={hc.soft}><Icon name={h.icon || 'leaf'} size={16} color={hc.c} stroke={2.2} /></Ring>
-                  ) : <Tile icon={h.icon || 'leaf'} src={actImage(h.name)} color={hc.c} size={38} />}
+                  ) : <Tile icon={h.icon || 'leaf'} src={actImage(h.name)} color={hc.c} size={C.glass ? 36 : 38} />}
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Txt w="b" numberOfLines={1} style={{ fontSize: 15, color: done ? C.muted : C.text }}>{h.name}</Txt>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 }}>
@@ -241,7 +247,7 @@ export default function HabitsScreen() {
                   </View>
                   {h.target > 1 ? (
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Txt w="x" style={{ fontSize: 14, fontVariant: ['tabular-nums'], color: done ? hc.c : C.text }}>{n}/{h.target}</Txt>
+                      <Txt w="x" style={{ fontSize: C.glass ? 15 : 14, fontVariant: ['tabular-nums'], color: done ? (C.glass ? hc.t : hc.c) : C.text }}>{n}/{h.target}</Txt>
                       <Press onPress={() => { A.habitSet(h.id, t, n + stepOf(h)); haptic(n + stepOf(h) >= h.target ? 'success' : 'light'); }} hitSlop={6} accessibilityLabel={'Legg til ' + stepOf(h)}
                         style={[{ width: 36, height: 36, borderRadius: 18, backgroundColor: hc.c, alignItems: 'center', justifyContent: 'center' }, C.glass && st.ink]}>
                         <Sheen r={18} />
@@ -315,7 +321,7 @@ export default function HabitsScreen() {
         })}</Columns>
         {state.habits.length ? <Txt style={{ fontSize: 11.5, color: C.muted, textAlign: 'center', marginTop: 4 }}>Trykk for uke og statistikk · hold for å redigere</Txt> : null}
       </ScrollView>
-      <Composer mode="habit" placeholder="Ny vane … f.eks. Trening 45M kl7 hverdager" onSubmit={txt => { LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); A.addHabit(txt); }} />
+      <Composer mode="habit" placeholder="Ny vane … f.eks. Trening 45 min kl 7 hverdager" onSubmit={txt => { LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); A.addHabit(txt); }} />
     </View>
   );
 }

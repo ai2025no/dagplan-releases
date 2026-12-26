@@ -2,6 +2,7 @@ import React from 'react';
 import { Animated as A2, Easing as E2, View } from 'react-native';
 import Svg, { Circle as SvgCircle, Defs, LinearGradient as SvgLG, Path as SvgPath, Rect as SvgRect, Stop } from 'react-native-svg';
 import { C } from '../theme';
+import { still } from '../native/motion';
 import { Txt } from './ui';
 import { fmtDur, fromKey, isoWeek } from '../logic/dates';
 
@@ -17,7 +18,7 @@ export function WeekBars({ weeks, color, height = 72, target }) {
         {target ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: (target / max) * height, height: 1, borderTopWidth: 1, borderStyle: 'dashed', borderColor: C.gap }} /> : null}
         {weeks.map(w => (
           <View key={w.ws} style={{ flex: 1, alignItems: 'center', gap: 3 }}>
-            <Txt w="b" style={{ fontSize: 9.5, color: C.muted, fontVariant: ['tabular-nums'] }}>{w.min > 0 && (w.cur || w === peak) ? hrs(w.min) : ''}</Txt>
+            <Txt w="b" style={{ fontSize: C.glass ? 11 : 9.5, color: C.muted, fontVariant: ['tabular-nums'] }}>{w.min > 0 && (w.cur || w === peak) ? hrs(w.min) : ''}</Txt>
             <View style={{ width: '100%', height: Math.max(4, (w.min / max) * height), alignItems: 'center', opacity: w.cur || !w.min ? 1 : 0.7 }}>
               {w.min > 0 ? <GlassBar h={(w.min / max) * height} width={18} color={color} sel={w.cur} /> : <View style={{ position: 'absolute', bottom: 0, width: 18, height: 4, borderRadius: 2, backgroundColor: C.faint }} />}
             </View>
@@ -25,7 +26,7 @@ export function WeekBars({ weeks, color, height = 72, target }) {
         ))}
       </View>
       <View style={{ flexDirection: 'row', gap: 6, marginTop: 4 }}>
-        {weeks.map(w => <Txt key={w.ws} w={w.cur ? 'x' : 's'} style={{ flex: 1, textAlign: 'center', fontSize: 10, color: w.cur ? C.text : C.muted }}>{w.cur ? 'nå' : 'u' + isoWeek(fromKey(w.ws))}</Txt>)}
+        {weeks.map(w => <Txt key={w.ws} w={w.cur ? 'x' : 's'} style={{ flex: 1, textAlign: 'center', fontSize: C.glass ? 11 : 10, color: w.cur ? C.text : C.muted }}>{w.cur ? 'nå' : 'u' + isoWeek(fromKey(w.ws))}</Txt>)}
       </View>
     </View>
   );
@@ -42,7 +43,7 @@ export function StackedWeeks({ rows, height = 96 }) {
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, height: height + 14 }}>
         {totals.map((tot, i) => (
           <View key={i} style={{ flex: 1, alignItems: 'center', gap: 3 }}>
-            <Txt w="b" style={{ fontSize: 9.5, color: C.muted, fontVariant: ['tabular-nums'] }}>{tot > 0 ? hrs(tot) : ''}</Txt>
+            <Txt w="b" style={{ fontSize: C.glass ? 11 : 9.5, color: C.muted, fontVariant: ['tabular-nums'] }}>{tot > 0 ? hrs(tot) : ''}</Txt>
             {C.glass ? <GlassStack parts={rows.map(r => ({ k: r.name, min: r.weeks[i].min, c: r.color })).filter(p => p.min > 0)} max={max} height={height} width={34} delay={i * 60} /> : <View style={{ width: '82%', height: Math.max(4, (tot / max) * height), borderRadius: 9, overflow: 'hidden', backgroundColor: C.faint, justifyContent: 'flex-end', borderWidth: 1, borderColor: C.dark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.8)' }}>
               {rows.map(r => (r.weeks[i].min > 0 ? <View key={r.name} style={{ height: (r.weeks[i].min / max) * height, backgroundColor: r.color, opacity: 0.88, marginTop: 2, borderTopLeftRadius: 3, borderTopRightRadius: 3 }} /> : null))}
               <View pointerEvents="none" style={{ position: 'absolute', left: 3, top: 3, bottom: 3, width: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.45)' }} />
@@ -51,7 +52,7 @@ export function StackedWeeks({ rows, height = 96 }) {
         ))}
       </View>
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-        {rows[0].weeks.map(w => <Txt key={w.ws} w={w.cur ? 'x' : 's'} style={{ flex: 1, textAlign: 'center', fontSize: 10, color: w.cur ? C.text : C.muted }}>{w.cur ? 'nå' : 'u' + isoWeek(fromKey(w.ws))}</Txt>)}
+        {rows[0].weeks.map(w => <Txt key={w.ws} w={w.cur ? 'x' : 's'} style={{ flex: 1, textAlign: 'center', fontSize: C.glass ? 11 : 10, color: w.cur ? C.text : C.muted }}>{w.cur ? 'nå' : 'u' + isoWeek(fromKey(w.ws))}</Txt>)}
       </View>
     </View>
   );
@@ -79,7 +80,7 @@ export function GlassBar(p) { return C.glass ? <TempBar {...p} /> : <OldBar {...
  */
 function TempBar({ h, width = 22, ghost, sel, delay = 0, color, full = 120, dim }) {
   const a = React.useRef(new A2.Value(0)).current;
-  React.useEffect(() => { a.setValue(0); A2.spring(a, { toValue: 1, delay, damping: 15, stiffness: 120, mass: 0.9, useNativeDriver: false }).start(); }, [h]);
+  React.useEffect(() => { if (still()) { a.setValue(1); return; } a.setValue(0); A2.spring(a, { toValue: 1, delay, damping: 15, stiffness: 120, mass: 0.9, useNativeDriver: false }).start(); }, [h]);
   const target = h > 0 ? Math.max(ghost ? 0 : 6, h) : 0, r = Math.min(width / 2, 12);
   const height = a.interpolate({ inputRange: [0, 1], outputRange: [0, target] });
   if (ghost) return <A2.View style={{ position: 'absolute', bottom: 0, width, height, borderRadius: r, backgroundColor: C.groove, borderWidth: 1, borderColor: C.dark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.7)' }} />;
@@ -107,7 +108,7 @@ function TempBar({ h, width = 22, ghost, sel, delay = 0, color, full = 120, dim 
 export function GlassStack({ parts, max, height, width = 30, delay = 0, track }) {
   const a = React.useRef(new A2.Value(0)).current;
   const sum = parts.reduce((x, p) => x + p.min, 0);
-  React.useEffect(() => { a.setValue(0); A2.spring(a, { toValue: 1, delay, damping: 15, stiffness: 120, useNativeDriver: false }).start(); }, [sum]);
+  React.useEffect(() => { if (still()) { a.setValue(1); return; } a.setValue(0); A2.spring(a, { toValue: 1, delay, damping: 15, stiffness: 120, useNativeDriver: false }).start(); }, [sum]);
   return (
     <View style={{ width, height: track ? height : Math.max(4, (sum / max) * height), justifyContent: 'flex-end' }}>
       {track ? <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: width / 2, backgroundColor: C.groove }} /> : null}
@@ -139,7 +140,7 @@ function mixW(h, k) { return '#' + hx(h).map(v => Math.round(v + (255 - v) * k).
 export function GlassArea({ values, height = 110, peak, peakLabel }) {
   const [w, setW] = React.useState(0);
   const a = React.useRef(new A2.Value(0)).current;
-  React.useEffect(() => { if (w) { a.setValue(0); A2.timing(a, { toValue: 1, duration: 900, easing: E2.out(E2.cubic), useNativeDriver: false }).start(); } }, [w, values.join()]);
+  React.useEffect(() => { if (w) { if (still()) { a.setValue(1); return; } a.setValue(0); A2.timing(a, { toValue: 1, duration: 900, easing: E2.out(E2.cubic), useNativeDriver: false }).start(); } }, [w, values.join()]);
   const max = Math.max(1, ...values), pad = 26, base = height - 2;
   const pts = values.map((v, i) => [8 + (i / Math.max(1, values.length - 1)) * (w - 16), base - 4 - (v / max) * (height - pad - 8)]);
   // Monoton kurve: kontrollpunktene ligger vannrett ut fra hvert punkt, så den aldri bikker under null
@@ -169,7 +170,7 @@ export function GlassArea({ values, height = 110, peak, peakLabel }) {
 
 function OldBar({ h, width = 22, t = 0.5, ghost, sel, delay = 0, color }) {
   const a = React.useRef(new A2.Value(0)).current;
-  React.useEffect(() => { a.setValue(0); A2.timing(a, { toValue: 1, duration: 750, delay, easing: E2.out(E2.cubic), useNativeDriver: false }).start(); }, [h]);
+  React.useEffect(() => { if (still()) { a.setValue(1); return; } a.setValue(0); A2.timing(a, { toValue: 1, duration: 750, delay, easing: E2.out(E2.cubic), useNativeDriver: false }).start(); }, [h]);
   const height = a.interpolate({ inputRange: [0, 1], outputRange: [0, Math.max(ghost ? 0 : 4, h)] });
   const top = color || glassAt(t), bot = deeper(color || glassAt(Math.min(1, t + 0.25)), C.dark ? 0.9 : 0.82);
   const id = 'gb' + top.slice(1) + (ghost ? 'g' : '') + (C.dark ? 'd' : '');
@@ -201,7 +202,7 @@ function OldBar({ h, width = 22, t = 0.5, ghost, sel, delay = 0, color }) {
 /** Horisontal glass-måler (0–100 %). */
 export function GlassMeter({ pct, height = 10, t = 0.3, color, delay = 0, track = true }) {
   const a = React.useRef(new A2.Value(0)).current;
-  React.useEffect(() => { a.setValue(0); A2.timing(a, { toValue: Math.max(0, Math.min(100, pct || 0)), duration: 800, delay, easing: E2.out(E2.cubic), useNativeDriver: false }).start(); }, [pct]);
+  React.useEffect(() => { if (still()) { a.setValue(Math.max(0, Math.min(100, pct || 0))); return; } a.setValue(0); A2.timing(a, { toValue: Math.max(0, Math.min(100, pct || 0)), duration: 800, delay, easing: E2.out(E2.cubic), useNativeDriver: false }).start(); }, [pct]);
   const w = a.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] });
   const c1 = color ? (C.glass ? mixW(color, 0.35) : color) : glassAt(t), c2 = color ? deeper(color, C.glass ? 0.94 : 0.85) : glassAt(Math.min(1, t + 0.45));
   const id = 'gm' + c1.slice(1) + c2.slice(1);
@@ -222,9 +223,9 @@ export function GlassMeter({ pct, height = 10, t = 0.3, color, delay = 0, track 
 
 const ACircle = A2.createAnimatedComponent(SvgCircle);
 /** Stor glass-ring med gradient (andel 0–1) og innhold i midten. */
-export function GlassRing({ value = 0, size = 132, stroke = 14, children }) {
+export function GlassRing({ value = 0, size = 132, stroke = 14, ms = 1000, children }) {
   const a = React.useRef(new A2.Value(0)).current;
-  React.useEffect(() => { A2.timing(a, { toValue: Math.max(0, Math.min(1, value)), duration: 1000, easing: E2.out(E2.cubic), useNativeDriver: false }).start(); }, [value]);
+  React.useEffect(() => { A2.timing(a, { toValue: Math.max(0, Math.min(1, value)), duration: still() ? 0 : ms, easing: E2.out(E2.cubic), useNativeDriver: false }).start(); }, [value]);
   const r = (size - stroke) / 2, cf = 2 * Math.PI * r;
   const off = a.interpolate({ inputRange: [0, 1], outputRange: [cf, 0] });
   return (
@@ -237,8 +238,8 @@ export function GlassRing({ value = 0, size = 132, stroke = 14, children }) {
         </Defs>
         <SvgCircle cx={size / 2} cy={size / 2} r={r} stroke={C.groove || 'rgba(255,255,255,0.7)'} strokeWidth={stroke} fill="none" />
         <SvgCircle cx={size / 2} cy={size / 2} r={r + stroke / 2 - 0.5} stroke={C.dark ? 'rgba(255,255,255,0.12)' : 'rgba(150,140,200,0.2)'} strokeWidth={1} fill="none" />
-        <ACircle cx={size / 2} cy={size / 2} r={r} stroke="url(#gring)" strokeWidth={stroke} strokeLinecap="round" fill="none" strokeDasharray={cf + ' ' + cf} strokeDashoffset={off} />
-        <ACircle cx={size / 2} cy={size / 2} r={r - stroke * 0.22} stroke="#FFFFFF" strokeOpacity={0.45} strokeWidth={stroke * 0.18} strokeLinecap="round" fill="none" strokeDasharray={cf + ' ' + cf} strokeDashoffset={off} />
+        <ACircle cx={size / 2} cy={size / 2} r={r} stroke="url(#gring)" strokeWidth={stroke} strokeLinecap={value > 0 ? 'round' : 'butt'} fill="none" strokeDasharray={cf + ' ' + cf} strokeDashoffset={off} />
+        {stroke >= 8 ? <ACircle cx={size / 2} cy={size / 2} r={r - stroke * 0.22} stroke="#FFFFFF" strokeOpacity={0.45} strokeWidth={stroke * 0.18} strokeLinecap="round" fill="none" strokeDasharray={cf + ' ' + cf} strokeDashoffset={off} /> : null}
       </Svg>
       {children}
     </View>

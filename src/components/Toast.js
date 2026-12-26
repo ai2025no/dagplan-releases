@@ -5,24 +5,33 @@ import { C, solidShadow, TAB_H } from '../theme';
 import { Press, Txt } from './ui';
 import { GLASS_IC } from '../assets';
 import { useStore } from '../store';
+import { useNav } from '../nav';
+import { ms } from '../native/motion';
 
-export default function Toast() {
+/** `sheet`: vises inne i et ark (ark ligger i et eget vindu over resten av appen). */
+export default function Toast({ sheet }) {
   const { toast, A } = useStore();
+  const nav = useNav();
   const insets = useSafeAreaInsets();
   const a = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (toast) { a.setValue(0); Animated.timing(a, { toValue: 1, duration: 300, easing: Easing.out(Easing.back(1.4)), useNativeDriver: true }).start(); }
+    if (toast) { a.setValue(0); Animated.timing(a, { toValue: 1, duration: ms(300), easing: Easing.out(Easing.back(1.4)), useNativeDriver: true }).start(); }
   }, [toast && toast.id]);
   if (!toast) return null;
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: Math.max(insets.bottom, 10) + TAB_H + 96, alignItems: 'center' }}>
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, ...(sheet ? { top: Math.max(insets.top, 24) + 8 } : { bottom: Math.max(insets.bottom, 10) + TAB_H + (C.glass ? 118 : 96) }), alignItems: 'center' }}>
       <Animated.View accessibilityLiveRegion="polite" style={{
         opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) }, { scale: a.interpolate({ inputRange: [0, 1], outputRange: [0.95, 1] }) }],
-        flexDirection: 'row', alignItems: 'center', gap: 12, maxWidth: 360, minHeight: 44, borderRadius: 24, backgroundColor: C.glass ? C.bar : C.ink,
+        flexDirection: 'row', alignItems: 'center', gap: 12, maxWidth: 400, marginHorizontal: 16, minHeight: 44, borderRadius: 24, backgroundColor: C.glass ? C.bar : C.ink,
         paddingLeft: C.glass ? 8 : 18, paddingRight: toast.undo ? 7 : 18, paddingVertical: 7, ...(C.glass ? { gap: 9, borderWidth: 1, borderColor: C.cardBorder, boxShadow: C.shadowUp } : solidShadow)
       }}>
-        {C.glass ? <Image source={GLASS_IC.check} style={{ width: 30, height: 30 }} /> : null}
-        <Txt w="b" numberOfLines={1} style={{ color: C.glass ? C.text : '#FFFFFF', fontSize: 13, flexShrink: 1 }}>{toast.text}</Txt>
+        {C.glass ? <Image source={GLASS_IC.check} style={{ width: 28, height: 28 }} /> : null}
+        <Txt w="b" numberOfLines={2} style={{ color: C.glass ? C.text : '#FFFFFF', fontSize: 13, flexShrink: 1 }}>{toast.text}</Txt>
+        {toast.act ? (
+          <Press onPress={() => { nav.close(); nav.setDate(toast.act.date); nav.setTab('day'); }} accessibilityLabel={toast.act.label} style={{ height: 30, paddingHorizontal: 13, borderRadius: 15, backgroundColor: C.glass ? C.accentSoft : C.glassLo, justifyContent: 'center' }}>
+            <Txt w="x" style={{ color: C.glass ? C.accentText : '#FFFFFF', fontSize: 12.5 }}>{toast.act.label}</Txt>
+          </Press>
+        ) : null}
         {toast.undo ? (
           <Press onPress={A.undo} accessibilityLabel="Angre" style={{ height: 30, paddingHorizontal: 13, borderRadius: 15, backgroundColor: C.glass ? C.accentSoft : C.glassLo, justifyContent: 'center' }}>
             <Txt w="x" style={{ color: C.glass ? C.accentText : '#FFFFFF', fontSize: 12.5 }}>Angre</Txt>

@@ -1,6 +1,6 @@
 // Uke- og prosjektoppsummeringer: ukesgjennomgang, timer per uke og prognose mot frist.
 import { addDays, diffDays, dkey, todayKey, weekStart } from './dates';
-import { habitDone, habitOn, planDay } from './plan';
+import { habitDone, habitOn, isWorkDay, planDay, zoneOf } from './plan';
 
 const doneKey = t => (t.doneAt ? dkey(new Date(t.doneAt)) : t.date);
 const worked = t => (t.actual > 0 ? t.actual : t.min);
@@ -12,6 +12,45 @@ export function backlog(state, today, maxDays) {
   return (state.tasks || []).filter(t => !t.repeat && !t.done && !t.missed && t.date && t.date < t0 && t.date >= lim)
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (a.order || 0) - (b.order || 0)));
 }
+
+/** Hva du vil gjøre med det som ikke ble gjort i går: spør | i dag | innboks | la ligge. */
+export const carryMode = S => S.carryMode || (S.autoCarry === false ? 'leave' : 'ask');
+
+/** Oppgavene i et område, til «Rydd»: late (før i dag), today, ahead (etter i dag), inbox, all. Ferdige røres aldri. */
+export function scopeTasks(state, scope, today) {
+  const t0 = today || todayKey();
+  return (state.tasks || []).filter(t => {
+    if (t.done) return false;
+    if (scope === 'all') return !t.missed;
+    if (t.repeat) return false;
+    if (scope === 'late') return !!t.date && t.date < t0 && !t.missed;
+    if (scope === 'today') return t.date === t0;
+    if (scope === 'ahead') return !!t.date && t.date > t0;
+    return !t.date;
+  });
+}
+
+/** Er dagen satt til fri/pause? */
+export const isOff = (state, key) => !!(((state.days || {})[key]) || {}).off;
+
+/** Ta fri fra og med `from` til og med `to`: planen venter til dagen etter. Avtaler med fast tid blir liggende. */
+export function pausePlan(state, from, to) {
+  const keys = []; for (let k = from; k <= to && keys.length < 60; k = addDays(k, 1)) keys.push(k);
+  const K = {}; keys.forEach(k => { K[k] = true; });
+  const next = addDays(to, 1), now = Date.now(), days = Object.assign({}, state.days);
+  const hit = t => t.date && K[t.date] && !t.done && !t.repeat && t.at == null;
+  keys.forEach(k => { days[k] = Object.assign({}, days[k] || {}, { off: true }); });
+  return { keys, next, ids: state.tasks.filter(hit).map(t => t.id), state: Object.assign({}, state, {
+    days, habits: (state.habits || []).map(h => Object.assign({}, h, { off: (h.off || []).filter(k => !K[k]).concat(keys) })),
+    tasks: state.tasks.map((t, i) => (!hit(t) ? t : t.tplId ? Object.assign({}, t, { missed: true, pausedFrom: t.date }) : Object.assign({}, t, { pausedFrom: t.date, pausedOrder: t.order, date: next, order: now + i })))
+  }) };
+}
+/** Start likevel: det som ble skjøvet på, kommer tilbake. */
+export const unpausePlan = (state, key) => Object.assign({}, state, {
+  days: Object.assign({}, state.days, { [key]: Object.assign({}, (state.days || {})[key] || {}, { off: false }) }),
+  habits: (state.habits || []).map(h => Object.assign({}, h, { off: (h.off || []).filter(k => k !== key) })),
+  tasks: state.tasks.map(t => (t.pausedFrom === key && !t.done ? Object.assign({}, t, { date: key, pausedFrom: null, pausedOrder: undefined, order: t.pausedOrder != null ? t.pausedOrder : t.order, missed: false }) : t))
+});
 
 /** Alt som trengs til ukesgjennomgangen for uka som starter mandag `ws`. */
 export function weekSummary(state, ws, today) {
@@ -109,25 +148,27 @@ export function allProjectWeeks(state, n, today) {
   return rows.filter(r => r.total > 0).sort((a, b) => b.total - a.total);
 }
 
-/** Fordeler oppgaver utover de neste dagene med ledig tid (hopper over helg). Returnerer ny state og antall flyttet. */
+/** Fordeler oppgaver utover arbeidsdagene: hver oppgave går til dagen med mest ledig tid (innen fristen). */
 export function spreadTasks(state, ids, fromKey, days, opts) {
-  let s = state, moved = 0;
-  const list = ids.map(id => s.tasks.find(t => t.id === id)).filter(Boolean).sort((a, b) => (b.imp ? 1 : 0) - (a.imp ? 1 : 0) || (a.order || 0) - (b.order || 0));
-  for (const task of list) {
-    let placed = false;
-    for (let i = 0; i < (days || 7) && !placed; i++) {
-      const k = addDays(fromKey, i);
-      const wd = new Date(k + 'T12:00:00').getDay();
-      if (wd === 0 || wd === 6) continue;
-      const base = Object.assign({}, s, { tasks: s.tasks.map(x => (x.id === task.id ? Object.assign({}, x, { date: null }) : x)) });
-      if (planDay(base, k, opts).free >= task.min) {
-        s = Object.assign({}, s, { tasks: s.tasks.map(x => (x.id === task.id ? Object.assign({}, x, { date: k, at: null, order: Date.now() + moved }) : x)) });
-        moved++; placed = true;
-      }
-    }
-    if (!placed) {
-      s = Object.assign({}, s, { tasks: s.tasks.map(x => (x.id === task.id ? Object.assign({}, x, { date: null, at: null }) : x)) });
-    }
-  }
-  return { state: s, moved, inbox: list.length - moved };
+  const I = {}; ids.forEach(id => { I[id] = true; });
+  let s = Object.assign({}, state, { tasks: state.tasks.map(x => (I[x.id] ? Object.assign({}, x, { date: null, at: null }) : x)) });
+  const list = ids.map(id => s.tasks.find(t => t.id === id)).filter(Boolean)
+    .sort((a, b) => ((a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : (b.imp ? 1 : 0) - (a.imp ? 1 : 0) || b.min - a.min));
+  const slots = [];
+  for (let i = 0; i < (days || 7) + 7 && slots.length < 5; i++) { const k = addDays(fromKey, i); if (isWorkDay(state, k)) slots.push({ k, free: planDay(s, k, opts).free, n: 0 }); }
+  // Privat: hvilken som helst dag med plass etter jobb, også helg
+  const pv = {};
+  const privDay = t => { for (let i = 0; i < 10; i++) { const k = addDays(fromKey, i); if (isOff(state, k)) continue; if (pv[k] == null) { const p = planDay(s, k, opts); pv[k] = p.rest ? p.free : p.priv.to - p.priv.from - p.priv.min; } if (pv[k] >= t.min) { pv[k] -= t.min; return k; } } return null; };
+  const to = {}; let moved = 0; const extra = {};
+  list.forEach(t => {
+    if (zoneOf(state, t) === 'privat') { const k = privDay(t); if (k) { to[t.id] = k; moved++; extra[k] = (extra[k] || 0) + 1; } return; }
+    const fit = slots.filter(d => d.free >= t.min && (!t.due || d.k <= t.due)), any = fit.length ? fit : slots.filter(d => d.free >= t.min);
+    if (!any.length) return;
+    // Viktig eller med frist: så tidlig som mulig. Resten: dit det er best plass.
+    const d = t.imp || t.due ? any[0] : any.slice().sort((a, b) => b.free - a.free || (a.k < b.k ? -1 : 1))[0];
+    d.free -= t.min; d.n++; to[t.id] = d.k; moved++;
+  });
+  const now = Date.now();
+  s = Object.assign({}, s, { tasks: s.tasks.map((x, i) => (to[x.id] ? Object.assign({}, x, { date: to[x.id], order: now + i }) : x)) });
+  return { state: s, moved, inbox: list.length - moved, days: slots.filter(d => d.n).map(d => ({ key: d.k, n: d.n + (extra[d.k] || 0) })).concat(Object.keys(extra).filter(k => !slots.some(d => d.n && d.k === k)).map(k => ({ key: k, n: extra[k] }))).sort((a, b) => (a.key < b.key ? -1 : 1)) };
 }

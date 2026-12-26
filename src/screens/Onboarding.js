@@ -59,7 +59,7 @@ export default function Onboarding() {
           <Txt w="x" style={{ fontSize: 27, letterSpacing: -0.6 }}>To ting før vi starter</Txt>
           <Txt style={{ fontSize: 14, lineHeight: 21, color: C.muted }}>Begge kan endres når som helst i innstillinger.</Txt>
           <Perm img={IMG.ill.notifications} title="Påminnelser" body="Varsel før oppgaver, når fokus er ferdig og når det er tid for å planlegge i morgen." on={notif}
-            onPress={async () => { await initNotifications(); setNotif(true); haptic('success'); }} />
+            onPress={async () => { const ok = await initNotifications(); setNotif(ok !== false); haptic(ok === false ? 'light' : 'success'); }} />
           <Perm img={IMG.ill.calendar} title="Kalender" body="Avtaler blir faste blokker, og oppgavene planlegges rundt dem." on={!!state.settings.cal}
             onPress={() => { A.setSetting('cal', !state.settings.cal); haptic('select'); }} />
         </ScrollView>

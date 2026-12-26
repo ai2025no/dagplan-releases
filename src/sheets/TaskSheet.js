@@ -6,7 +6,7 @@ import { MonthPick, TimePick } from '../components/DatePick';
 import { Btn, Chip, Press, Row, RowIcon, Sheet, Stepper, Swatches, Switch, Txt, st, Sheen } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
-import { planDay } from '../logic/plan';
+import { planDay, zoneOf } from '../logic/plan';
 import { addDays, clock, dateLabel, dayTitle, dkey, fmtDur, shortDate, todayKey, weekStart } from '../logic/dates';
 import { repeatLabel } from '../logic/parse';
 import { openLink, pickImage } from '../native/attach';
@@ -35,9 +35,9 @@ export default function TaskSheet() {
   const [viewImg, setViewImg] = React.useState(null);
   const [pick, setPick] = useState(null);
   const [more, setMore] = useState(false);
+  const [linkDraft, setLinkDraft] = useState(null);
   const tid = t ? t.id : null;
-  React.useEffect(() => { setPick(null); setMore(false); }, [tid]);
-  const [linkDraft, setLinkDraft] = React.useState(null);
+  React.useEffect(() => { setPick(null); setMore(false); setSub(''); setLinkDraft(null); }, [tid]);
   const sameDay = t && t.date ? state.tasks.filter(x => x.date === t.date && x.id !== t.id && !x.repeat && x.after !== t.id).slice(0, 12) : [];
   const noteLinks = t && t.notes ? (t.notes.match(/https?:\/\/[^\s]+/g) || []).slice(0, 4) : [];
   const est = t && state.settings.learn !== false ? estimateFor(state, t.title, { exceptId: t.id, tplId: t.tplId }) : null;
@@ -52,7 +52,7 @@ export default function TaskSheet() {
       {t ? (
         <>
           <View>
-            <TextInput value={t.title} onChangeText={v => A.patch(t.id, { title: v })} accessibilityLabel="Navn på oppgaven"
+            <TextInput value={t.title} onChangeText={v => A.patch(t.id, { title: v })} accessibilityLabel="Navn på oppgaven" multiline blurOnSubmit submitBehavior="blurAndSubmit"
               style={{ fontFamily: F.x, fontSize: 21, color: C.text, padding: 0 }} />
             <Txt style={{ fontSize: 12.5, color: C.muted, marginTop: 4, fontVariant: ['tabular-nums'] }}>
               {t.date ? dayTitle(t.date) : 'Innboks'}{pt ? ' · ' + clock(pt.s) + '–' + clock(pt.e) : ''}{t.project ? ' · #' + t.project : ''}{repeat ? ' · ' + repeatLabel(repeat) : ''}{''}
@@ -65,7 +65,7 @@ export default function TaskSheet() {
 
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {[
-              [focusOn ? 'Pause' : 'Fokus nå', focusOn ? 'pause' : 'focus', () => { if (state.settings.focusOpen) nav.focusOn(t.id); else { A.focusTask(t.id); close(); } }, focusOn],
+              [focusOn ? 'Pause' : 'Start fokus', focusOn ? 'pause' : 'focus', () => { if (state.settings.focusOpen) nav.focusOn(t.id); else { A.focusTask(t.id); close(); } }, focusOn],
               [timerOn ? 'Stopp tid' : 'Ta tid', 'timer', () => (timerOn ? A.stopTimer() : A.startTimer(t.id)), timerOn],
               [t.imp ? 'Viktig' : 'Merk viktig', 'star', () => A.patch(t.id, { imp: !t.imp }), t.imp],
               [t.done ? 'Angre' : 'Gjort', 'check', () => { A.toggleDone(t.id); if (!t.done) close(); }, t.done]
@@ -82,7 +82,7 @@ export default function TaskSheet() {
             onMinus={() => A.patch(t.id, { min: Math.max(5, t.min - 15) })} onPlus={() => A.patch(t.id, { min: Math.min(600, t.min + 15) })} />
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-            {[10, 15, 30, 45, 60, 90, 120, 180].map(m => <Chip key={m} small label={m < 60 ? m + 'M' : m / 60 + 'T'} active={t.min === m} onPress={() => A.patch(t.id, { min: m })} />)}
+            {[10, 15, 30, 45, 60, 90, 120, 180].map(m => <Chip key={m} small label={m < 60 ? m + ' min' : String(m / 60).replace('.', ',') + ' t'} active={t.min === m} onPress={() => A.patch(t.id, { min: m })} />)}
           </ScrollView>
 
           {est && !t.done && Math.abs(est.min - t.min) >= 10 ? (
@@ -114,7 +114,7 @@ export default function TaskSheet() {
               <Txt w="s">Fast tidspunkt</Txt>
               <Txt style={{ fontSize: 11.5, color: C.muted }}>{t.at != null ? 'Planen bygges rundt ' + clock(t.at) : 'Lås til et klokkeslett'}</Txt>
             </View>
-            <Switch label="Fast tidspunkt" value={t.at != null} onChange={v => A.patch(t.id, { at: v ? Math.round((pt ? pt.s : 600) / 15) * 15 : null })} />
+            <Switch label="Fast tidspunkt" value={t.at != null} onChange={v => A.patch(t.id, { at: v ? Math.min(1425, Math.ceil((pt && pt.s < 1440 ? pt.s : 600) / 15) * 15) : null })} />
             </View>
             {t.at != null ? <TimePick value={t.at} onPick={v => A.patch(t.id, { at: v })} /> : null}
           </View>
@@ -129,6 +129,7 @@ export default function TaskSheet() {
                 return <Chip key={l} small label={l} active={on} onPress={() => { if (!on) A.setRepeat(t.id, val); }} />;
               })}
             </View>
+            {tpl && ['title', 'min', 'at', 'project', 'imp', 'remind', 'alarm'].some(k => (t[k] || null) !== (tpl[k] || null)) ? <Btn label="Bruk endringen på alle framtidige" kind="soft" icon="rotate" onPress={() => A.applySeries(t.id)} style={{ alignSelf: 'flex-start', height: 36 }} /> : null}
             {repeat && repeat.kind === 'weekly' ? (
               <View style={{ gap: 8 }}>
                 <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -177,7 +178,7 @@ export default function TaskSheet() {
           </View>
 
           <View style={{ gap: 8 }}>
-            <Txt w="b" style={{ fontSize: 13, color: C.muted }}>Notater og prosjekt</Txt>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Txt w="b" style={{ flex: 1, fontSize: 13, color: C.muted }}>Notater og prosjekt</Txt>{state.settings.zones ? [['jobb', 'Jobb'], ['privat', 'Privat']].map(([k, l]) => <Chip key={k} small label={l} active={zoneOf(state, t) === k} onPress={() => { haptic('select'); A.patch(t.id, { zone: k }); }} />) : null}</View>
             <TextInput value={t.notes} onChangeText={v => A.patch(t.id, { notes: v })} placeholder="Notater, lenker, detaljer …" placeholderTextColor={C.placeholder} multiline
               style={[st.field, { minHeight: 70, padding: 12, fontFamily: F.m, fontSize: 14, color: C.text, textAlignVertical: 'top' }]} />
             <TextInput value={t.project} onChangeText={v => A.patch(t.id, { project: v.replace(/^#/, '') })} placeholder="Prosjekt (f.eks. Nettside)" placeholderTextColor={C.placeholder}
@@ -218,7 +219,7 @@ export default function TaskSheet() {
               <RowIcon name="bell" />
               <View style={{ flex: 1 }}>
                 <Txt w="s">Påminnelse</Txt>
-                <Txt style={{ fontSize: 11.5, color: C.muted }}>{t.remind == null ? 'Ingen egen påminnelse' : (t.alarm ? 'Alarm ' : 'Varsel ') + (t.remind ? t.remind + ' min før start' : 'når den starter') + (pt ? ' · ' + clock(pt.s - t.remind) : '')}</Txt>
+                <Txt style={{ fontSize: 11.5, color: C.muted }}>{t.remind == null ? 'Ingen egen påminnelse' : (t.alarm ? 'Alarm ' : 'Varsel ') + (t.remind ? t.remind + ' min før start' : 'når den starter') + (pt ? ' · ' + clock((pt.s - t.remind + 1440) % 1440) : '')}</Txt>
               </View>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
@@ -323,7 +324,7 @@ export default function TaskSheet() {
             {t.date ? <Row icon="down" label="Flytt senere" onPress={() => A.moveStep(t.id, t.date, 1)} /> : null}
             <Row icon="split" label="Del i to økter" hint={fmtDur(Math.max(5, Math.round(t.min / 2 / 5) * 5)) + ' + ' + fmtDur(t.min - Math.max(5, Math.round(t.min / 2 / 5) * 5))} onPress={() => { A.split(t.id); close(); }} />
             {!t.date && !t.done ? <Row icon="moon" label={t.someday ? 'Tilbake til innboksen' : 'Kanskje en dag'} hint={t.someday ? '' : 'Ut av innboksen, men ikke glemt'} onPress={() => { A.setSomeday(t.id, !t.someday); close(); }} /> : null}
-            <Row icon="share" label="Del oppgaven" onPress={() => Share.share({ message: t.title + ' (' + fmtDur(t.min) + ')' + (t.notes ? '\n' + t.notes : '') + ((t.subs || []).length ? '\n' + t.subs.map(s => (s.done ? '✓ ' : '○ ') + s.t).join('\n') : '') }).catch(() => {})} />
+            <Row icon="share" label="Send til noen" onPress={() => Share.share({ message: t.title + ' (' + fmtDur(t.min) + ')' + (t.notes ? '\n' + t.notes : '') + ((t.subs || []).length ? '\n' + t.subs.map(s => (s.done ? '✓ ' : '○ ') + s.t).join('\n') : '') }).catch(() => {})} />
             <Row icon="trash" label={t.tplId ? 'Slett denne gangen' : 'Slett oppgave'} color={C.imp} last onPress={() => { A.deleteTask(t.id); close(); }} />
           </View>
         </>

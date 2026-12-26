@@ -8,6 +8,7 @@ import { repeatLabel } from '../logic/parse';
 import { haptic } from '../native/haptics';
 import { IMG, GLASS_IC, actImage } from '../assets';
 import { fmtClock as mmss, progressOf } from '../logic/focus';
+import { still } from '../native/motion';
 
 const TH = 96, LONG = 340, DOUBLE = 270;
 
@@ -36,7 +37,7 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
   const prevDone = useRef(row.done);
 
   useEffect(() => {
-    if (row.done && !prevDone.current) {
+    if (row.done && !prevDone.current && !still()) {
       burst.setValue(0);
       Animated.parallel([
         Animated.sequence([Animated.spring(pop, { toValue: 1.25, useNativeDriver: true, speed: 40, bounciness: 12 }), Animated.spring(pop, { toValue: 1, useNativeDriver: true, speed: 20, bounciness: 8 })]),
@@ -113,7 +114,7 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
   const detail = density === 'detail';
   const subs = row.subs || [];
   const subsDone = subs.filter(x => x.done).length;
-  const minH = detail ? Math.round(Math.max(64, Math.min(150, 36 + row.min * 0.85))) : compact ? 50 : 60;
+  const minH = detail ? Math.round(Math.max(64, Math.min(150, 36 + row.min * 0.85))) : compact ? (C.glass ? (row.done ? 42 : 52) : 50) : 60;
   const revealR = tx.interpolate({ inputRange: [0, 40, TH], outputRange: [0, 0.6, 1], extrapolate: 'clamp' });
   const revealL = tx.interpolate({ inputRange: [-TH, -40, 0], outputRange: [1, 0.6, 0], extrapolate: 'clamp' });
   const scale = lift.interpolate({ inputRange: [0, 1], outputRange: [1, 1.035] });
@@ -141,8 +142,8 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
   const Check = (
     <Pressable onPressIn={childIn} onPress={() => cbRef.current.onToggle(row.id)} hitSlop={10} accessibilityRole="checkbox" accessibilityState={{ checked: row.done }} accessibilityLabel={(row.done ? 'Merk som ikke gjort: ' : 'Merk som gjort: ') + row.title}>
       <Animated.View style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pop }] }}>
-        {row.done ? <Image source={C.glass ? GLASS_IC.check : IMG.check[2]} style={{ width: C.glass ? 32 : 30, height: C.glass ? 32 : 30 }} /> : C.glass && act ? (
-          <Image source={act} style={{ width: 32, height: 32 }} />
+        {row.done ? <Image source={C.glass ? GLASS_IC.check : IMG.check[2]} style={{ width: C.glass ? 28 : 30, height: C.glass ? 28 : 30 }} /> : C.glass && act ? (
+          <Image source={act} style={{ width: 31, height: 31 }} />
         ) : C.glass ? (
           <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: 1.5, borderColor: row.imp ? C.imp : C.dark ? 'rgba(255,255,255,0.35)' : 'rgba(120,110,210,0.38)', backgroundColor: C.dark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.75)' }} />
         ) : (
@@ -161,19 +162,21 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
     </Pressable>
   ) : (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+      {row.imp && !row.done ? <Icon name="flag" size={13} color={C.imp} stroke={2.4} /> : null}
+      {compact && row.pinned && !row.done ? <Icon name="lock" size={12} color={C.muted} stroke={2.2} /> : null}
       {remind ? <Icon name="bell" size={12} color={C.muted} stroke={2.2} /> : null}
       {timerOn ? <View style={[s.dot, { backgroundColor: C.imp }]} /> : null}
       {compact && flags.length && !(C.glass && late) ? <View style={[s.dot, { backgroundColor: flags[0][1] }]} /> : null}
       {C.glass && compact && pc ? <View style={[s.dot, { width: 7, height: 7, borderRadius: 4, backgroundColor: pc.c }]} /> : null}
-      {compact ? <Txt w="s" style={[s.meta, late && { color: C.imp }]}>{clock(row.s)}</Txt> : null}
-      <View style={s.dur}><Txt w="b" style={{ fontSize: 11.5, fontVariant: ['tabular-nums'] }}>{fmtDur(row.min)}</Txt></View>
+      {compact ? <Txt w={C.glass ? 'm' : 's'} style={[s.meta, C.glass && s.time, late && { color: C.imp }]}>{clock(row.s)}</Txt> : null}
+      <View style={[s.dur, C.glass && !compact && { paddingTop: 5 }]}><Txt w="b" style={{ fontSize: C.glass ? 13 : 11.5, fontVariant: ['tabular-nums'], color: C.glass && row.done ? C.muted : C.text }}>{fmtDur(!row.done && row.len ? row.len : row.min)}</Txt></View>
     </View>
   );
 
   return (
     <Animated.View onLayout={e => onLayout && onLayout(row.id, e.nativeEvent.layout.y, e.nativeEvent.layout.height)} style={[{ flexDirection: 'row', gap: 10, marginBottom: compact ? 7 : 9 }, wrapStyle]}>
       {!compact ? (
-        <View style={{ width: 42, paddingTop: 15, alignItems: 'flex-end', gap: 6 }}>
+        <View style={{ width: 42, paddingTop: 15, paddingRight: C.glass ? 4 : 0, alignItems: 'flex-end', gap: 6 }}>
           <Txt w={isNow ? 'x' : 's'} style={{ fontSize: 12, color: late ? C.imp : isNow ? C.accent : C.muted, fontVariant: ['tabular-nums'] }}>{clock(row.s)}</Txt>
           {row.pinned ? <Icon name="lock" size={12} color={C.muted} stroke={2.2} /> : null}
           {rail ? <View style={{ position: 'absolute', right: -9, top: 18, width: 9, height: 9, borderRadius: 5, backgroundColor: row.done ? C.checkOff : isNow ? C.accent : pc ? pc.c : '#FFFFFF', borderWidth: 2, borderColor: isNow ? '#FFFFFF' : row.done ? C.checkOff : pc ? pc.c : C.checkOff }} /> : null}
@@ -186,7 +189,7 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.reveal, { backgroundColor: C.alt, opacity: revealL, alignItems: 'flex-end', paddingRight: 18 }]}>
           <View style={s.revealIn}><Txt w="x" style={s.revealTxt}>{swipeLLabel}</Txt><Icon name="move" size={17} color="#FFFFFF" stroke={2.6} /></View>
         </Animated.View>
-        <Animated.View {...pan.panHandlers} {...touch} style={[s.card, { minHeight: minH, transform: [{ translateX: tx }] }, compact && s.cardCompact, row.done && { opacity: 0.55 }, dragging && s.lift, expanded && s.cardOpen, isNow && s.cardNow, progress && progress.running && { borderColor: C.accent }]}>
+        <Animated.View {...pan.panHandlers} {...touch} style={[s.card, { minHeight: minH, transform: [{ translateX: tx }] }, compact && s.cardCompact, row.done && (C.glass ? s.cardDone : { opacity: 0.55 }), dragging && s.lift, expanded && s.cardOpen, isNow && s.cardNow, progress && progress.running && { borderColor: C.accent }]}>
           <View style={{ flexDirection: 'row', alignItems: compact ? 'center' : 'flex-start', gap: 11 }}>
             {Check}
             <View style={{ flex: 1, gap: 4, paddingTop: compact ? 0 : 4, minWidth: 0 }}>
@@ -211,7 +214,7 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
             <View style={{ marginTop: 12, gap: 10, paddingLeft: 39 }}>
               {compact ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-                  <Txt style={s.meta}>{clock(row.s)}–{clock(row.e)} · {fmtDur(row.min)}</Txt>
+                  <Txt style={s.meta}>{clock(row.s)}–{clock(row.e)} · {!row.done && row.len && row.len < row.min ? fmtDur(row.len) + ' igjen av ' + fmtDur(row.min) : fmtDur(row.min)}</Txt>
                   {tag}
                   {row.pinned ? <View style={s.tag}><Txt w="s" style={{ fontSize: 11.5 }}>Fast tid</Txt></View> : null}
                   {flags.map(([l, c]) => <Txt key={l} w="b" style={[s.meta, { color: c }]}>{l}</Txt>)}
@@ -237,7 +240,7 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
             </View>
           ) : null}
           {progress || isNow ? (
-            <View pointerEvents="none" style={{ position: 'absolute', left: 16, right: 16, bottom: 5, height: 3, borderRadius: 2, backgroundColor: C.accentSoft, overflow: 'hidden' }}>
+            <View pointerEvents="none" style={{ position: 'absolute', left: 16, right: 16, bottom: C.glass ? 4 : 5, height: 3, borderRadius: 2, backgroundColor: C.accentSoft, overflow: 'hidden' }}>
               <View style={{ width: Math.round((progress ? pct : (nowMin - row.s) / Math.max(1, row.e - row.s)) * 100) + '%', height: 3, borderRadius: C.glass ? 2 : 0, overflow: 'hidden', backgroundColor: C.accent }}><Sheen r={2} /></View>
             </View>
           ) : null}
@@ -261,12 +264,15 @@ const s = {};
 function syncS() { const G = C.glass; if (s.__bg !== C.bg + G) { Object.assign(s, StyleSheet.create({
   card: { padding: 12, borderRadius: 20, backgroundColor: C.cardStrong, borderWidth: 1, borderColor: C.cardBorder, ...(G ? { boxShadow: C.shadowRow } : null) },
   cardCompact: { paddingVertical: 10, paddingHorizontal: 12, borderRadius: 18 },
-  cardOpen: { backgroundColor: C.cardStrong },
-  cardNow: G ? { backgroundColor: C.dark ? C.cardStrong : 'rgba(255,255,255,0.88)', boxShadow: C.shadow } : { backgroundColor: C.cardStrong, shadowColor: '#2B3060', shadowOpacity: 0.16, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 5 },
+  cardOpen: { backgroundColor: C.cardStrong, ...(G ? { borderColor: C.cardBorder, boxShadow: C.shadow, opacity: 1 } : null) },
+  // Gjort: legger fra seg kortet og trer tilbake, så det som gjenstår får flatene
+  cardDone: { paddingVertical: 6, backgroundColor: 'transparent', borderColor: 'transparent', boxShadow: undefined, opacity: 0.8 },
+  time: { fontSize: 13, width: 38, textAlign: 'right' },
+  cardNow: G ? { backgroundColor: C.dark ? 'rgba(166,160,244,0.24)' : 'rgba(255,255,255,0.94)', borderColor: C.dark ? 'rgba(198,190,255,0.42)' : 'rgba(150,136,232,0.45)', boxShadow: C.shadow } : { backgroundColor: C.cardStrong, shadowColor: '#2B3060', shadowOpacity: 0.16, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 5 },
   lift: G ? { backgroundColor: C.dark ? C.solid : '#FFFFFF', boxShadow: C.shadowUp } : { backgroundColor: C.solid, shadowColor: '#0F1119', shadowOpacity: 0.28, shadowRadius: 22, shadowOffset: { width: 0, height: 14 }, elevation: 14 },
   meta: { fontSize: 12, color: C.muted, fontVariant: ['tabular-nums'] },
   tag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 9, backgroundColor: C.ghost },
-  dur: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: G ? 10 : 9, backgroundColor: G ? C.ghost : C.cardStrong },
+  dur: G ? { minWidth: 46, alignItems: 'flex-end' } : { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 9, backgroundColor: C.cardStrong },
   live: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, height: 26, borderRadius: 13 },
   dot: { width: 6, height: 6, borderRadius: 3 },
   reveal: { borderRadius: 20, justifyContent: 'center' },

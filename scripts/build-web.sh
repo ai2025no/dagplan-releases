@@ -13,7 +13,9 @@ cp web/app/index.html web/app/pc.css web/app/manifest.json "$OUT/app/"
 cp web/book/index.html web/book/book.css "$OUT/book/"
 mkdir -p "$OUT/img/ic" "$OUT/img/ill"
 cp assets/ic/*.webp "$OUT/img/ic/"
-for n in empty-day inbox-empty morning booking all-done; do cp "assets/ill2/$n.webp" "$OUT/img/ill/"; done
+cp assets/icg/*.webp "$OUT/img/ic/"   # samme ikoner som telefonen
+mkdir -p "$OUT/img/act" "$OUT/img/mood"; cp assets/act/*.webp "$OUT/img/act/"; cp assets/mood/*.webp "$OUT/img/mood/"
+for n in empty-day inbox-empty morning booking all-done projects; do cp "assets/ill2/$n.webp" "$OUT/img/ill/"; done
 cp assets/glass/bg-day.jpg assets/glass/bg-night.jpg "$OUT/img/"
 [ -f "$OUT/config.js" ] || cp web/config.js "$OUT/"
 [ -f "$OUT/icon.png" ] || cp assets/icon.png "$OUT/icon.png" 2>/dev/null || true

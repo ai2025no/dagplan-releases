@@ -9,7 +9,7 @@ export function stamp(prev, next, now) {
   if (!prev || prev === next) return next;
   const t = now || Date.now();
   let out = next;
-  for (const coll of ['tasks', 'habits', 'templates', 'checklists', 'focusLog']) {
+  for (const coll of ['tasks', 'habits', 'templates', 'checklists', 'people', 'focusLog']) {
     if (prev[coll] === next[coll] || !Array.isArray(next[coll])) continue;
     const old = {};
     (prev[coll] || []).forEach(x => { old[x.id] = x; });
@@ -30,6 +30,8 @@ export function stamp(prev, next, now) {
     if (prev[m] === next[m] || !next[m]) continue;
     const u = Object.assign({}, (out.kUpd || {})[m] || {});
     Object.keys(next[m]).forEach(k => { if ((prev[m] || {})[k] !== next[m][k]) u[k] = t; });
+    // En nøkkel som er borte (f.eks. angret smart-plan) skal også vinne, ellers kommer den tilbake ved neste synk
+    if (m !== 'settings') Object.keys(prev[m] || {}).forEach(k => { if (!(k in next[m])) u[k] = t; });
     out = Object.assign({}, out, { kUpd: Object.assign({}, out.kUpd || {}, { [m]: u }) });
   }
   if (prev.settings !== next.settings) out = Object.assign({}, out, { settingsUpd: t });
@@ -63,7 +65,12 @@ export function merge(a, b) {
   const byKey = m => {
     const A = a[m] || {}, B = b[m] || {}, ua = ka[m] || {}, ub = kb[m] || {}, o = Object.assign({}, B, A);
     kUpd[m] = Object.assign({}, ub, ua);
-    Object.keys(B).forEach(k => { if ((ub[k] || 0) > (ua[k] || 0)) { o[k] = B[k]; kUpd[m][k] = ub[k]; } });
+    Object.keys(Object.assign({}, B, A, ub)).forEach(k => {
+      const nb = (ub[k] || 0) > (ua[k] || 0);
+      if (nb) kUpd[m][k] = ub[k];
+      if (nb && k in B) o[k] = B[k];
+      else if ((nb && !(k in B)) || (!nb && ua[k] && !(k in A))) delete o[k];
+    });
     return o;
   };
   // Innstillinger: den nyeste endringen per valg. Er ingen av dem stemplet, viker standardverdien (en ny telefon skal ikke nullstille de andre)
@@ -81,6 +88,7 @@ export function merge(a, b) {
     deleted: del,
     days: byKey('days'), projects: byKey('projects'), mood: byKey('mood'), kUpd,
     templates: mergeColl(a.templates, b.templates, del),
+    people: mergeColl(a.people, b.people, del),
     checklists: mergeColl(a.checklists, b.checklists, del),
     focusLog: mergeColl((a.focusLog || []).map(logId), (b.focusLog || []).map(logId), del).sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-1500),
     settings,
@@ -91,7 +99,7 @@ export function merge(a, b) {
 /** Legger det som nettopp kom fra skyen (cur → merged) inn i et angre-punkt, så Angre bare tar tilbake det du selv gjorde. */
 export function rebase(snap, cur, merged) {
   const out = Object.assign({}, snap);
-  for (const coll of ['tasks', 'habits', 'templates', 'checklists', 'focusLog']) {
+  for (const coll of ['tasks', 'habits', 'templates', 'checklists', 'people', 'focusLog']) {
     const c = {}, m = {}, ch = {};
     (cur[coll] || []).forEach(x => { c[x.id] = x; });
     (merged[coll] || []).forEach(x => { m[x.id] = x; if (!c[x.id] || (x.upd || 0) > (c[x.id].upd || 0)) ch[x.id] = x; });
@@ -116,4 +124,27 @@ export function forCloud(state) {
   ['focus', 'timer', 'fromWidget'].forEach(k => { delete o[k]; });
   o.settings = syncable(state.settings);
   return o;
+}
+
+/**
+ * Angre én handling: `before` → `after` er det handlingen gjorde, `cur` er planen nå.
+ * Bare det handlingen rørte settes tilbake. Vaner krysset av, notater og fokustid som kom etterpå, blir stående.
+ */
+export function undoDiff(before, after, cur) {
+  const out = Object.assign({}, cur);
+  for (const c of ['tasks', 'habits', 'templates', 'checklists', 'focusLog']) {
+    if (before[c] === after[c]) continue;
+    const B = {}, A = {}, had = {}; (before[c] || []).forEach(x => { B[x.id] = x; }); (after[c] || []).forEach(x => { A[x.id] = x; }); (cur[c] || []).forEach(x => { had[x.id] = true; });
+    const back = (b, a, x) => { const n = Object.assign({}, x); new Set(Object.keys(b).concat(Object.keys(a))).forEach(k => { if (k !== 'upd' && b[k] !== a[k]) { if (b[k] === undefined) delete n[k]; else n[k] = b[k]; } }); return n; };
+    out[c] = (cur[c] || []).filter(x => B[x.id] || !A[x.id]).map(x => (B[x.id] && A[x.id] && B[x.id] !== A[x.id] ? back(B[x.id], A[x.id], x) : x))
+      .concat((before[c] || []).filter(x => !A[x.id] && !had[x.id]));
+  }
+  for (const m of ['days', 'projects', 'mood', 'settings']) {
+    if (before[m] === after[m]) continue;
+    const b = before[m] || {}, a = after[m] || {}, o = Object.assign({}, cur[m]);
+    new Set(Object.keys(b).concat(Object.keys(a))).forEach(k => { if (b[k] !== a[k]) { if (b[k] === undefined) delete o[k]; else o[k] = b[k]; } });
+    out[m] = o;
+  }
+  ['timer', 'focus', 'carryNote'].forEach(k => { if (before[k] !== after[k] && cur[k] === after[k]) out[k] = before[k]; });
+  return out;
 }

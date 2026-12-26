@@ -281,7 +281,7 @@ export function BookingSheet() {
   if (!cs.user) {
     return (
       <Sheet visible={visible} onClose={nav.close} title="Booking-side">
-        <Image source={IMG.ill.booking} style={{ width: 110, height: 110, alignSelf: 'center' }} resizeMode="contain" />
+        <Image source={C.glass ? IMG.ill.calendar : IMG.ill.booking} style={{ width: 110, height: 110, alignSelf: 'center' }} resizeMode="contain" />
       <Txt style={{ fontSize: 14, color: C.muted, lineHeight: 20 }}>Med en booking-side kan andre velge en ledig tid hos deg – den havner rett i planen din. Logg inn først.</Txt>
         <Btn label="Logg inn" icon="users" onPress={() => nav.open('account')} />
       </Sheet>

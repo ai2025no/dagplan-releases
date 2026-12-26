@@ -46,13 +46,14 @@ export async function initNotifications() {
       await Notifications.setNotificationChannelAsync(TASK_ALARM, { name: 'Oppgave – alarm', description: 'Påminnelser du har satt som alarm', importance: I.MAX, sound: 'default', vibrationPattern: LONG_VIB, enableVibrate: true, bypassDnd: true, audioAttributes: alarmAudio, lockscreenVisibility: 1 });
     }
     const p = await Notifications.getPermissionsAsync();
-    if (p.status !== 'granted') await Notifications.requestPermissionsAsync();
-  } catch (e) {}
+    if (p.status !== 'granted') { const q = await Notifications.requestPermissionsAsync(); return q.status === 'granted'; }
+    return true;
+  } catch (e) { return false; }
 }
 
 function dateAt(key, min) {
   const [y, m, d] = key.split('-').map(Number);
-  return new Date(y, m - 1, d, Math.floor(min / 60), min % 60, 0);
+  return new Date(y, m - 1, d, 0, min, 0);
 }
 
 /** Planlegger alle varsler på nytt (unntatt en pågående fokusøkt). */
@@ -118,9 +119,11 @@ async function rescheduleAll_(state, events) {
       }
     }
     for (const key of [todayKey(), addDays(todayKey(), 1)]) {
+      if (((state.days || {})[key] || {}).off) continue; // fri: ingen mas
       const P = planDay(state, key, { events });
       for (const t of P.placed) {
-        if (t.done || count > 50 || t.remind != null) continue;
+        // Oppgaver uten fast tid flytter seg med klokka, så et varsel ville kommet på feil tid
+        if (t.done || t.at == null || count > 50 || t.remind != null) continue;
         if (S.soon) {
           const d = dateAt(key, t.s - 5);
           if (d.getTime() > now + 30000) {

@@ -30,9 +30,9 @@ export function NowCard({ P, state, A, nav }) {
         </Press>
       </GlassRing>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Txt w="b" style={{ fontSize: 11.5, color: C.accentText }}>{run ? 'Pågår · ' + fmtClock(pr.remain) : t.s <= P.now && P.now < t.e ? 'Nå' : 'Neste · ' + clock(t.s)}</Txt>
-        <Txt w="x" numberOfLines={2} style={{ fontSize: 17, lineHeight: 21, letterSpacing: -0.3, marginTop: 2 }}>{t.title}</Txt>
-        <Txt style={{ fontSize: 12.5, color: C.muted, marginTop: 2 }}>{fmtDur(t.min)}{t.project ? ' · ' + t.project : ''}</Txt>
+        <Txt w="b" style={{ fontSize: 12.5, color: C.accentText, fontVariant: ['tabular-nums'] }}>{run ? 'Pågår · ' + fmtClock(pr.remain) : active ? 'Fortsett · ' + fmtClock(pr.remain) + ' igjen' : t.s <= P.now && P.now < t.e ? 'Nå' : 'Neste · ' + clock(t.s)}</Txt>
+        <Txt w="x" numberOfLines={2} style={{ fontSize: 18, lineHeight: 23, letterSpacing: -0.4, marginTop: 3 }}>{t.title}</Txt>
+        <Txt style={{ fontSize: 13, color: C.muted, marginTop: 3 }}>{fmtDur(t.len || t.min)}{t.project ? ' · ' + t.project : ''}</Txt>
       </View>
     </Press>
   );
@@ -44,7 +44,7 @@ export function HabitStrip({ state, A, nav }) {
   if (!hs.length) return null;
   const n = hs.filter(h => habitDone(h, k)).length;
   return (
-    <View style={[st.glass, { padding: 14, gap: 10 }]}>
+    <View style={[st.glass, { padding: 16, gap: 10 }]}>
       <Press onPress={() => nav.setTab('habits')} style={{ flexDirection: 'row', alignItems: 'center' }} accessibilityLabel="Åpne vaner">
         <Txt w="x" style={{ flex: 1, fontSize: 15 }}>Vaner i dag</Txt>
         <Txt w="b" style={{ fontSize: 12.5, color: C.muted, fontVariant: ['tabular-nums'] }}>{n} av {hs.length}</Txt>
@@ -56,9 +56,9 @@ export function HabitStrip({ state, A, nav }) {
             <Press key={h.id} onPress={() => { A.habitSet(h.id, k, done ? 0 : Math.min(tg, v + (h.step || (tg >= 50 ? Math.round(tg / 10) : 1)))); haptic(done ? 'light' : 'success'); }}
               accessibilityRole="checkbox" accessibilityState={{ checked: done }} accessibilityLabel={h.name} style={{ width: '31.5%', alignItems: 'center', gap: 5, paddingVertical: 6 }}>
               <GlassRing value={Math.min(1, v / tg)} size={54} stroke={4.5}>
-                <Tile icon={done ? 'check' : h.icon || 'leaf'} src={done ? null : actImage(h.name)} color={habitHue(h).c} size={34} />
+                <Tile icon={done ? 'check' : h.icon || 'leaf'} src={done ? null : actImage(h.name)} color={habitHue(h).c} size={28} />
               </GlassRing>
-              <Txt w="b" numberOfLines={1} style={{ fontSize: 11.5, color: done ? C.muted : C.text, maxWidth: '100%' }}>{h.name}</Txt>
+              <Txt w="s" numberOfLines={1} style={{ fontSize: 12, color: done ? C.muted : C.text, maxWidth: '100%' }}>{h.name}</Txt>
             </Press>
           );
         })}

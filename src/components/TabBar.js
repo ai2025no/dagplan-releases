@@ -10,6 +10,7 @@ import { fmtClock, liveRemain } from '../logic/focus';
 import { BREAK } from '../theme';
 import { TABS, useNav } from '../nav';
 import { haptic } from '../native/haptics';
+import { still } from '../native/motion';
 
 const DEF = { day: ['Dag', 'sun'], week: ['Uke', 'week'], focus: ['Fokus', 'focus'], habits: ['Vaner', 'habit'], stats: ['Innsikt', 'chart'] };
 
@@ -17,13 +18,13 @@ const DEF = { day: ['Dag', 'sun'], week: ['Uke', 'week'], focus: ['Fokus', 'focu
 const GIC = { day: 'sun', week: 'cal', focus: 'focus', habits: 'leaf', stats: 'chart' };
 function GlassTab({ t, on, label }) {
   const a = useRef(new Animated.Value(on ? 1 : 0)).current;
-  useEffect(() => { Animated.spring(a, { toValue: on ? 1 : 0, useNativeDriver: true, damping: 11, stiffness: 210, mass: 0.7 }).start(); }, [on]);
+  useEffect(() => { if (still()) { a.setValue(on ? 1 : 0); return; } Animated.spring(a, { toValue: on ? 1 : 0, useNativeDriver: true, damping: 11, stiffness: 210, mass: 0.7 }).start(); }, [on]);
   return (
     <>
-      <Animated.View style={{ opacity: a.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1], extrapolate: 'clamp' }), transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.04] }) }] }}>
-        <Image source={GLASS_IC[GIC[t]]} style={{ width: 30, height: 30 }} resizeMode="contain" />
+      <Animated.View style={{ opacity: a.interpolate({ inputRange: [0, 1], outputRange: [0.86, 1], extrapolate: 'clamp' }), transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1.05] }) }] }}>
+        <Image source={GLASS_IC[GIC[t]]} style={{ width: 28, height: 28 }} resizeMode="contain" />
       </Animated.View>
-      <Txt w={on ? 'x' : 'b'} style={{ fontSize: 11, color: on ? C.accentText : C.muted, marginTop: 1 }}>{label}</Txt>
+      <Txt w={on ? 'x' : 'b'} style={{ fontSize: 11, color: on ? C.accentText : C.muted, marginTop: 3 }}>{label}</Txt>
     </>
   );
 }
@@ -48,10 +49,10 @@ function FocusTab({ on }) {
   const col = f.mode === 'break' ? BREAK : C.accent;
   return (
     <>
-      <Ring size={24} stroke={3} pct={1 - r / Math.max(1, f.len * 60)} color={col}>
+      <Ring size={C.glass ? 27 : 24} stroke={3} pct={1 - r / Math.max(1, f.len * 60)} color={col}>
         <Icon name={f.running ? 'pause' : 'play'} size={9} color={col} fill />
       </Ring>
-      <Txt w="x" style={{ fontSize: 10.5, color: col, marginTop: 2, fontVariant: ['tabular-nums'] }}>{fmtClock(r)}</Txt>
+      <Txt w="x" style={{ fontSize: C.glass ? 11 : 10.5, color: C.glass ? C.accentText : col, marginTop: C.glass ? 4 : 2, fontVariant: ['tabular-nums'] }}>{fmtClock(r)}</Txt>
     </>
   );
 }
@@ -65,7 +66,7 @@ export default function TabBar() {
   const [w, setW] = useState(0);
   const idx = TABS.indexOf(nav.tab);
   const x = useRef(new Animated.Value(0)).current;
-  useEffect(() => { Animated.spring(x, { toValue: idx, useNativeDriver: true, damping: 15, stiffness: 170, mass: 0.8 }).start(); }, [idx]);
+  useEffect(() => { if (still()) { x.setValue(idx); return; } Animated.spring(x, { toValue: idx, useNativeDriver: true, damping: 15, stiffness: 170, mass: 0.8 }).start(); }, [idx]);
   const tw = w / TABS.length;
   return (
     <View style={[s.wrap, { bottom: Math.max(insets.bottom, 10) + 6, left: Math.max(16, (winW - 600) / 2), right: Math.max(16, (winW - 600) / 2) }]} pointerEvents="box-none">

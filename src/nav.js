@@ -11,16 +11,17 @@ export function NavProvider({ children }) {
   const [sheet, setSheet] = useState(null); // {kind:'task'|'settings'|'habit'|'project'|'review'|'evening', id}
   const [focusId, setFocusId] = useState(null);
   const [compose, setCompose] = useState(0); // økes når en snarvei ber om «Ny oppgave»
+  const [freshN, setFresh] = useState(0); // økes når dagen skal vises på nytt fra «nå»
   const [tick, setTick] = useState(0);
   useEffect(() => { const iv = setInterval(() => setTick(t => t + 1), 60000); return () => clearInterval(iv); }, []);
   const value = useMemo(() => ({
-    tab, dir, date, setDate, sheet, focusId, setFocusId, tick, compose,
+    tab, dir, date, setDate, sheet, focusId, setFocusId, tick, compose, freshN, refresh: () => setFresh(n => n + 1),
     newTask: () => { setSheet(null); setDir(-1); setTabRaw('day'); setDate(todayKey()); setCompose(c => c + 1); },
     setTab: t => { setDir(TABS.indexOf(t) >= TABS.indexOf(tab) ? 1 : -1); setTabRaw(t); },
     open: (kind, id) => setSheet({ kind, id }),
     close: () => setSheet(null),
     focusOn: id => { setFocusId(id); setDir(1); setTabRaw('focus'); setSheet(null); }
-  }), [tab, dir, date, sheet, focusId, tick, compose]);
+  }), [tab, dir, date, sheet, focusId, tick, compose, freshN]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

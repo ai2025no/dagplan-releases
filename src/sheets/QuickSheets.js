@@ -27,18 +27,18 @@ export function QuickSheet() {
   const go = fn => () => { haptic('light'); LayoutAnimation.configureNext(EASE); fn(); };
   const items = !t ? [] : [
     ['note', 'Åpne detaljer', () => nav.open('task', t.id)],
-    !t.done && [state.focus.running && state.focus.taskId === t.id ? 'pause' : 'play', state.focus.running && state.focus.taskId === t.id ? 'Pause fokus' : 'Start fokus her', () => { A.focusTask(t.id); close(); }],
+    !t.done && [state.focus.running && state.focus.taskId === t.id ? 'pause' : 'play', state.focus.running && state.focus.taskId === t.id ? 'Pause fokus' : 'Start fokus', () => { A.focusTask(t.id); close(); }],
     !t.done && ['focus', 'Åpne i Fokus', () => nav.focusOn(t.id)],
     ['check', t.done ? 'Merk som ikke gjort' : 'Ferdig', () => { A.toggleDone(t.id); close(); }],
-    ['timer', t.done ? 'Endre brukt tid' : 'Ferdig – juster brukt tid', () => nav.open('logTime', t.id)],
-    ['move', t.date === tomorrow ? 'Flytt til i dag' : 'Flytt til i morgen', () => { A.moveTask(t.id, t.date === tomorrow ? today : tomorrow); close(); }],
+    ['timer', t.done ? 'Endre brukt tid' : 'Ferdig, endre tiden', () => nav.open('logTime', t.id)],
     ['inbox', 'Til innboksen', () => { A.moveTask(t.id, null); close(); }],
     ['flag', t.imp ? 'Ikke viktig' : 'Merk som viktig', () => { A.patch(t.id, { imp: !t.imp }); close(); }],
     t.date && ['lock', t.at != null ? 'Løs fast tid' : 'Lås til planlagt tid', () => {
       if (t.at != null) A.patch(t.id, { at: null });
-      else { const pt = planDay(state, t.date, { events }).placed.find(x => x.id === t.id); A.patch(t.id, { at: Math.round((pt ? pt.s : 600) / 15) * 15 }); }
+      else { const pt = planDay(state, t.date, { events }).placed.find(x => x.id === t.id); A.patch(t.id, { at: Math.min(1425, Math.ceil((pt && pt.s < 1440 ? pt.s : 600) / 15) * 15) }); }
       close();
     }],
+    ['list', 'Velg flere', () => nav.open('pick', 'day:' + (t.date || 'inbox'))],
     ['trash', 'Slett', () => { A.deleteTask(t.id); close(); }, true]
   ].filter(Boolean);
   return (
@@ -48,6 +48,16 @@ export function QuickSheet() {
         <Txt style={{ fontSize: 12.5, color: C.muted, marginTop: 3 }}>{fmtDur(t.min)}{t.project ? ' · #' + t.project : ''}{t.date ? ' · ' + dateLabel(t.date) : ' · Innboks'}</Txt>
       </View>
     ) : null}>
+      {t && !t.done ? (
+        <View style={{ gap: 8 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 20 }}>
+            {[0, 1, 2, 3, 4, 5, 6, 7].map(i => addDays(today, i)).map((k, i) => <Chip key={k} small label={i === 0 ? 'I dag' : i === 1 ? 'I morgen' : dateLabel(k).slice(0, 3) + ' ' + dateLabel(k).split(' ')[1].replace('.', '')} active={t.date === k} onPress={go(() => { if (t.date !== k) A.moveTask(t.id, k); close(); })} />)}
+          </ScrollView>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 20 }}>
+            {[10, 15, 30, 45, 60, 90, 120, 180, 240].map(m => <Chip key={m} small icon={t.min === m ? 'clock' : undefined} label={m < 60 ? m + ' min' : String(m / 60).replace('.', ',') + ' t'} active={t.min === m} onPress={go(() => { A.setMin(t.id, m); close(); })} />)}
+          </ScrollView>
+        </View>
+      ) : null}
       <View style={[st.glass, { borderRadius: 22, overflow: 'hidden' }]}>
         {items.map(([ic, label, fn, danger], i) => (
           <Press key={label} scale={0.98} onPress={go(fn)} accessibilityLabel={label}
@@ -155,10 +165,10 @@ export function ViewSheet() {
         <Txt style={{ fontSize: 11.5, color: C.muted, marginLeft: 4 }}>En mal legger inn de samme oppgavene, med varighet, prosjekt og faste tider, på dagen du står på.</Txt>
       </View>
 
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        {[['sun', 'Gå gjennom', 'Sveipekort', 'morning'], ['clock', 'Tidslogg', 'Rett tiden', 'timelog'], ['chart', 'Uka', 'I tall', 'weekReview'], ['rotate', 'Nullstill', 'Dager', 'reset']].map(([ic, l, sub, kind]) => (
-          <Press key={kind} scale={0.98} onPress={() => { haptic('select'); nav.open(kind, kind === 'timelog' || kind === 'reset' ? nav.date : undefined); }} accessibilityLabel={l} style={[st.glass, { flex: 1, padding: 12, borderRadius: 20, gap: 6 }]}>
-            <Icon name={ic} size={18} color={C.accent} stroke={2.1} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {[['search', 'Søk', 'I alt', 'search'], ['sun', 'Gå gjennom', 'Sveipekort', 'morning'], ['clock', 'Tidslogg', 'Rett tiden', 'timelog'], ['chart', 'Uka', 'I tall', 'weekReview'], ['trash', 'Rydd', 'Tøm og slett', 'clean'], ['moon', 'Ta fri', 'Pause', 'pause']].map(([ic, l, sub, kind]) => (
+          <Press key={kind} scale={0.98} onPress={() => { haptic('select'); nav.open(kind, kind === 'timelog' || kind === 'pause' ? nav.date : undefined); }} accessibilityLabel={l} style={[st.glass, { flexGrow: 1, flexBasis: '30%', padding: 12, borderRadius: 20, gap: 5 }]}>
+            <RowIcon name={ic} size={32} color={C.accent} />
             <Txt w="b" style={{ fontSize: 13.5 }}>{l}</Txt>
             <Txt style={{ fontSize: 11.5, color: C.muted }}>{sub}</Txt>
           </Press>
