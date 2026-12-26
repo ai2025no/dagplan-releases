@@ -1,9 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { addDays, clock, fmtDur, todayKey, uid } from './logic/dates';
+import { addDays, cap, clock, dateLabel, fmtDur, todayKey, uid } from './logic/dates';
 import { parseTask, repeatLabel } from './logic/parse';
-import { applyOrder, dayCfg, fillGapOrder, planDay, visibleOrder } from './logic/plan';
+import { applyOrder, fillGapOrder, habitTarget, planDay, visibleOrder } from './logic/plan';
 import { distributeInbox, emptyState, ensureRepeats, habitStreak, makeTask, migrate, seedState } from './logic/model';
 import { haptic } from './native/haptics';
 import { playSfx } from './native/sound';
@@ -17,12 +17,21 @@ import { spreadTasks } from './logic/week';
 import { fmtClock as mmss } from './logic/focus';
 
 import { STATE_KEY } from './keys';
-import { stamp } from './logic/merge';
+import { rebase, stamp } from './logic/merge';
 
 const LOCAL_KEYS = ['haptics', 'sfx', 'focusVolume', 'focusSound', 'lockNotice', 'autoUpdate', 'updateSkip', 'lastBuild', 'cloudUrl', 'cloudKey', 'hintsSeen', 'density'];
+const dayLbl = k => (k == null ? 'innboksen' : k === todayKey() ? 'i dag' : k === addDays(todayKey(), 1) ? 'i morgen' : dateLabel(k));
+const DayLbl = k => cap(dayLbl(k == null ? null : k)).replace('Innboksen', 'Innboks');
 const localOnly = S => { const o = {}; LOCAL_KEYS.forEach(k => { if (S && S[k] !== undefined) o[k] = S[k]; }); return o; };
 export const KEY = STATE_KEY;
 const Ctx = createContext(null);
+
+/** Sletter du en gjentatt oppgave, skal den dagen hoppes over – ellers dukker den opp igjen. */
+function withSkips(tasks, ids) {
+  const by = {};
+  tasks.forEach(t => { if (t.tplId && ids.indexOf(t.id) >= 0) (by[t.tplId] = by[t.tplId] || []).push(t.occ || t.date); });
+  return tasks.map(t => (by[t.id] ? Object.assign({}, t, { skip: (t.skip || []).concat(by[t.id]) }) : t));
+}
 
 export function StoreProvider({ children }) {
   const [state, setState] = useState(null);
@@ -57,17 +66,21 @@ export function StoreProvider({ children }) {
         const raw = await AsyncStorage.getItem(KEY);
         if (!raw) return;
         const disk = JSON.parse(raw);
-        if (stateRef.current && disk.updatedAt > (stateRef.current.updatedAt || 0) && disk.fromWidget) setState(migrate(Object.assign(disk, { fromWidget: false })));
-        else if (stateRef.current) setState(s0 => ensureRepeats(s0));
+        if (stateRef.current && disk.updatedAt > (stateRef.current.updatedAt || 0) && disk.fromWidget) { const n = migrate(Object.assign(disk, { fromWidget: false })); stateRef.current = n; setState(n); }
+        else if (stateRef.current) { const n = ensureRepeats(stateRef.current); if (n !== stateRef.current) { stateRef.current = n; setState(n); } }
       } catch (e) {}
     });
     return () => sub.remove();
   }, []);
 
-  const set = useCallback(fn => setState(s => {
+  // Tilstanden oppdateres med en gang (stateRef), ikke først ved neste tegning.
+  // Ellers kan to handlinger rett etter hverandre regne på gammel tilstand – f.eks. føre en fokusøkt to ganger.
+  const apply = useCallback(fn => { const s = stateRef.current, n = fn(s); if (!n || n === s) return; stateRef.current = n; setState(n); }, []);
+  const set = useCallback(fn => apply(s => {
+    if (!s) return s;
     const n = typeof fn === 'function' ? fn(s) : fn;
     return n === s ? s : Object.assign({}, stamp(s, n), { updatedAt: Date.now() });
-  }), []);
+  }), [apply]);
 
   const say = useCallback((text, undo) => {
     clearTimeout(toastT.current);
@@ -97,6 +110,8 @@ export function StoreProvider({ children }) {
         let learned = null;
         if (p.min == null && stateRef.current.settings.learn !== false) {
           learned = estimateFor(stateRef.current, title);
+          // Bare når oppgaven er den samme. «Lignende» er for usikkert til å settes uten å spørre.
+          if (learned && learned.kind === 'similar') learned = null;
           if (learned) p.min = learned.min;
         }
         let date = p.inbox ? null : p.date !== undefined ? p.date : ctx.inbox ? null : ctx.date || todayKey();
@@ -108,46 +123,57 @@ export function StoreProvider({ children }) {
           return null;
         }
         const t = makeTask(p, { title, date });
+        if (p.due) t.due = p.due;
         set(s => Object.assign({}, s, { tasks: s.tasks.concat([t]) }));
         haptic('light');
         if (date) {
-          const s2 = Object.assign({}, stateRef.current, { tasks: stateRef.current.tasks.concat([t]) });
-          const pl = planDay(s2, date, opts()).placed.find(x => x.id === t.id);
-          const where = date === ctx.date ? '' : date === todayKey() ? 'I dag: ' : date === addDays(todayKey(), 1) ? 'I morgen: ' : date + ': ';
+          const pl = planDay(stateRef.current, date, opts()).placed.find(x => x.id === t.id);
+          const where = date === ctx.date ? '' : DayLbl(date) + ': ';
           say((where || 'La til ') + title + (pl ? ' · ' + clock(pl.s) : '') + (learned ? ' · ' + fmtDur(learned.min) + ' (lært)' : ''));
         } else say('I innboksen: ' + title + (learned ? ' · ' + fmtDur(learned.min) + ' (lært)' : ''));
         return t.id;
       },
       patch,
-      toggleDone(id) {
+      /** Oppgaver som er ferdige, slettet eller borte skal ikke fortsette å telle. Tiden som er brukt, føres i loggen. */
+      _release(ids) {
+        const s0 = stateRef.current, f = s0.focus;
+        if (s0.timer && ids.indexOf(s0.timer.taskId) >= 0 && !s0.tasks.some(t => t.id === s0.timer.taskId && t.done)) api.stopTimer(true);
+        if (!f || !f.taskId || ids.indexOf(f.taskId) < 0) return;
+        const r = fPause(f, Date.now()), saved = Object.assign({}, r.focus.saved || {}); delete saved[f.taskId];
+        api._focusApply({ focus: Object.assign({}, r.focus, { taskId: null, running: false, remain: f.len * 60, startRemain: f.len * 60, mode: 'focus', done: null, saved }), logSec: r.logSec });
+        cancelFocusNotice();
+      },
+      toggleDone(id, keepFocus) {
         const t = task(id); if (!t) return;
         const s0 = stateRef.current;
+        snap();
+        if (!keepFocus && !t.done && s0.focus.taskId === id && s0.focus.mode !== 'break') api._release([id]);
         let extra = 0;
         if (!t.done && s0.timer && s0.timer.taskId === id) extra = Math.round((Date.now() - s0.timer.start) / 60000);
         set(s => Object.assign({}, s, {
           timer: !t.done && s.timer && s.timer.taskId === id ? null : s.timer,
-          focusLog: extra > 0 ? (s.focusLog || []).concat([{ id: uid(), date: todayKey(), min: extra, taskId: id, at: Date.now(), kind: 'timer' }]).slice(-800) : s.focusLog,
+          focusLog: extra > 0 ? (s.focusLog || []).concat([{ id: uid(), date: todayKey(), min: extra, taskId: id, at: Date.now(), kind: 'timer' }]).slice(-1500) : s.focusLog,
           tasks: s.tasks.map(x => (x.id === id ? Object.assign({}, x, { done: !x.done, doneAt: !x.done ? Date.now() : null, actual: (x.actual || 0) + extra }, !x.done ? { waiting: null } : {}) : x))
         }));
-        if (!t.done) { haptic('success'); say('Ferdig: ' + t.title); if (stateRef.current.settings.sfx !== false) playSfx('tick'); api._milestoneDay(); } else haptic('light');
+        if (!t.done) { haptic('success'); say('Ferdig: ' + t.title, true); if (stateRef.current.settings.sfx !== false) playSfx('tick'); api._milestoneDay(); } else haptic('light');
       },
       moveTask(id, date) {
         const t = task(id); snap();
         patch(id, x => ({ date, at: null, order: Date.now(), moves: (x.moves || 0) + (x.date && (date == null || date > x.date) ? 1 : 0), someday: false }));
         haptic('medium');
-        const lbl = date == null ? 'Innboks' : date === todayKey() ? 'I dag' : date === addDays(todayKey(), 1) ? 'I morgen' : date;
+        const lbl = DayLbl(date);
         say(lbl + ': ' + (t ? t.title : ''), true);
       },
       deleteTask(id) {
-        const t = task(id); if (!t) return; snap();
+        const t = task(id); if (!t) return; snap(); api._release([id]);
         set(s => Object.assign({}, s, {
-          tasks: s.tasks.filter(x => x.id !== id).map(x => (t.tplId && x.id === t.tplId ? Object.assign({}, x, { skip: (x.skip || []).concat([t.date]) }) : x))
+          tasks: s.tasks.filter(x => x.id !== id).map(x => (t.tplId && x.id === t.tplId ? Object.assign({}, x, { skip: (x.skip || []).concat([t.occ || t.date]) }) : x))
         }));
         haptic('medium'); say('Slettet: ' + t.title, true);
       },
       reorder(key, ids) { set(s => applyOrder(s, key, ids)); },
-      materialize(key) { set(s => applyOrder(s, key, visibleOrder(s, key, opts()))); },
-      setDay(key, p) { set(s => Object.assign({}, s, { days: Object.assign({}, s.days, { [key]: Object.assign({}, dayCfg(s, key), p) }) })); },
+      materialize(key) { snap(); set(s => applyOrder(s, key, visibleOrder(s, key, opts()))); },
+      setDay(key, p) { set(s => Object.assign({}, s, { days: Object.assign({}, s.days, { [key]: Object.assign({}, (s.days || {})[key] || {}, p) }) })); },
       setSetting(k, v) { set(s => Object.assign({}, s, { settings: Object.assign({}, s.settings, { [k]: v }) })); },
       moveStep(id, key, dir) {
         const s0 = stateRef.current;
@@ -193,33 +219,34 @@ export function StoreProvider({ children }) {
         }
         if (!repeat) return;
         const tpl = Object.assign({}, t, { id: uid(), repeat, start: t.date || todayKey(), date: null, done: false, tplId: null, skip: [t.date] });
-        set(s => ensureRepeats(Object.assign({}, s, { tasks: s.tasks.map(x => (x.id === id ? Object.assign({}, x, { tplId: tpl.id }) : x)).concat([tpl]) })));
+        set(s => ensureRepeats(Object.assign({}, s, { tasks: s.tasks.map(x => (x.id === id ? Object.assign({}, x, { tplId: tpl.id, occ: x.date }) : x)).concat([tpl]) })));
         say('Gjentas fra nå');
       },
       startTimer(id) {
         const t = task(id);
         set(s => {
-          let tasks = s.tasks;
+          let tasks = s.tasks, focusLog = s.focusLog;
           if (s.timer && s.timer.taskId !== id) {
             const m = Math.round((Date.now() - s.timer.start) / 60000);
             tasks = tasks.map(x => (x.id === s.timer.taskId ? Object.assign({}, x, { actual: (x.actual || 0) + m }) : x));
+            if (m > 0) focusLog = (focusLog || []).concat([{ id: uid(), date: todayKey(), min: m, taskId: s.timer.taskId, at: Date.now(), kind: 'timer' }]).slice(-1500);
           }
-          return Object.assign({}, s, { tasks, timer: { taskId: id, start: Date.now() } });
+          return Object.assign({}, s, { tasks, focusLog, timer: { taskId: id, start: Date.now() } });
         });
         haptic('light'); say('Tidtaking: ' + (t ? t.title : ''));
       },
-      stopTimer() {
+      stopTimer(quiet) {
         const s0 = stateRef.current; if (!s0.timer) return;
         const m = Math.max(0, Math.round((Date.now() - s0.timer.start) / 60000));
         const id = s0.timer.taskId;
         set(s => Object.assign({}, s, { timer: null, tasks: s.tasks.map(x => (x.id === id ? Object.assign({}, x, { actual: (x.actual || 0) + m }) : x)),
-          focusLog: m > 0 ? (s.focusLog || []).concat([{ id: uid(), date: todayKey(), min: m, taskId: id, at: Date.now(), kind: 'timer' }]).slice(-800) : s.focusLog }));
-        say('Logget ' + fmtDur(m));
+          focusLog: m > 0 ? (s.focusLog || []).concat([{ id: uid(), date: todayKey(), min: m, taskId: id, at: Date.now(), kind: 'timer' }]).slice(-1500) : s.focusLog }));
+        if (!quiet) say('Logget ' + fmtDur(m));
       },
       logFocus(id, min) {
         if (min <= 0) return;
         set(s => Object.assign({}, s, {
-          focusLog: (s.focusLog || []).concat([{ date: todayKey(), min, taskId: id, at: Date.now() }]).slice(-500),
+          focusLog: (s.focusLog || []).concat([{ id: uid(), date: todayKey(), min, taskId: id, at: Date.now() }]).slice(-1500),
           tasks: s.tasks.map(x => (x.id === id ? Object.assign({}, x, { actual: (x.actual || 0) + min }) : x))
         }));
       },
@@ -232,7 +259,7 @@ export function StoreProvider({ children }) {
           let n = Object.assign({}, s, { focus: r.focus }, extra || {});
           if (Math.abs(sec) >= 5 && tid) {
             const min = Math.round(sec / 6) / 10;
-            n.focusLog = (s.focusLog || []).concat([{ id: uid(), date: todayKey(), min, taskId: tid, at: Date.now(), kind: sec < 0 ? 'manual' : undefined }]).slice(-800);
+            n.focusLog = (s.focusLog || []).concat([{ id: uid(), date: todayKey(), min, taskId: tid, at: Date.now(), kind: sec < 0 ? 'manual' : undefined }]).slice(-1500);
             n.tasks = n.tasks.map(x => (x.id === tid ? Object.assign({}, x, { actual: Math.max(0, Math.round(((x.actual || 0) + min) * 10) / 10) }) : x));
             if (r.focus.mode === 'focus') n.focus = Object.assign({}, n.focus, { streak: (r.focus.streak || 0) + (r.breakMin != null ? 0 : sec) });
           }
@@ -316,7 +343,7 @@ export function StoreProvider({ children }) {
         api._focusApply({ focus: f, logSec: p.logSec });
         cancelFocusNotice();
         const ct = task(curId);
-        if (ct && !ct.done) api.toggleDone(curId);
+        if (ct && !ct.done) api.toggleDone(curId, true); // tiden er alt ført over
         const nt = nextId ? task(nextId) : null;
         if (nt) {
           const sel = fSelect(f, nt, now, s0.settings.focusLen);
@@ -344,7 +371,7 @@ export function StoreProvider({ children }) {
         // Rettelsen føres i tidsloggen, så loggen og oppgavens tid alltid stemmer overens
         const before = (t.actual || 0) + (s0.focus.taskId === id ? fPause(s0.focus, Date.now()).logSec / 60 : 0) + (s0.timer && s0.timer.taskId === id ? (Date.now() - s0.timer.start) / 60000 : 0);
         const delta = Math.round(min - before);
-        if (delta) set(s => Object.assign({}, s, { focusLog: (s.focusLog || []).concat([{ id: uid(), date: todayKey(), min: delta, taskId: id, at: Date.now(), kind: 'manual' }]).slice(-800) }));
+        if (delta) set(s => Object.assign({}, s, { focusLog: (s.focusLog || []).concat([{ id: uid(), date: todayKey(), min: delta, taskId: id, at: Date.now(), kind: 'manual' }]).slice(-1500) }));
         const onFocus = s0.focus.taskId === id;
         if (onFocus) cancelFocusNotice();
         set(s => {
@@ -402,7 +429,7 @@ export function StoreProvider({ children }) {
         say(tpl.name + ': ' + add.length + ' oppgaver lagt inn', true);
         haptic('success');
       },
-      deleteTemplate(id) { set(s => Object.assign({}, s, { templates: (s.templates || []).filter(x => x.id !== id) })); },
+      deleteTemplate(id) { snap(); say('Mal slettet', true); set(s => Object.assign({}, s, { templates: (s.templates || []).filter(x => x.id !== id) })); },
       addHabit(text) {
         const p = parseTask(text);
         const used = (stateRef.current.habits || []).map(x => x.color);
@@ -414,7 +441,7 @@ export function StoreProvider({ children }) {
       habitSet(id, key, n) {
         const h0 = stateRef.current.habits.find(h => h.id === id);
         const before = h0 ? habitStreak(h0) : 0;
-        set(s => Object.assign({}, s, { habits: s.habits.map(h => (h.id === id ? Object.assign({}, h, { log: Object.assign({}, h.log, { [key]: Math.max(0, Math.min(h.target, n)) }) }) : h)) }));
+        set(s => Object.assign({}, s, { habits: s.habits.map(h => (h.id === id ? Object.assign({}, h, { log: Object.assign({}, h.log, { [key]: Math.max(0, Math.min(Math.max(h.target, habitTarget(h, key)), n)) }) }) : h)) }));
         // Milepæler: 7, 30, 100, 365 dager på rad
         setTimeout(() => {
           const h1 = stateRef.current.habits.find(h => h.id === id); if (!h1) return;
@@ -432,10 +459,12 @@ export function StoreProvider({ children }) {
       logAdd(taskId, min, date, at, kind) {
         if (!min) return;
         set(s => Object.assign({}, s, {
-          focusLog: (s.focusLog || []).concat([{ id: uid(), date: date || todayKey(), min, taskId, at: at || Date.now(), kind: kind || 'manual' }]).slice(-800),
+          focusLog: (s.focusLog || []).concat([{ id: uid(), date: date || todayKey(), min, taskId, at: at || Date.now(), kind: kind || 'manual' }]).slice(-1500),
           tasks: s.tasks.map(x => (x.id === taskId ? Object.assign({}, x, { actual: Math.max(0, Math.round(((x.actual || 0) + min) * 10) / 10) }) : x))
         }));
       },
+      /** Sett brukt tid uten beskjed. Forskjellen føres i tidsloggen, på dagen arbeidet hørte til. */
+      setActual(id, min, date) { const t = task(id); if (t) api.logAdd(id, Math.round(min - (t.actual || 0)), date || t.date || todayKey(), t.doneAt || Date.now(), 'manual'); },
       logEdit(entry, min) {
         const d = min - entry.min; if (!d) return;
         set(s => Object.assign({}, s, {
@@ -469,20 +498,23 @@ export function StoreProvider({ children }) {
         patch(taskId, t => ({ subs: (t.subs || []).concat(cl.items.map(x => ({ id: uid(), t: x, done: false }))) }));
         haptic('light');
       },
-      deleteChecklist(id) { set(s => Object.assign({}, s, { checklists: (s.checklists || []).filter(c => c.id !== id) })); },
+      deleteChecklist(id) { snap(); haptic('medium'); say('Sjekkliste slettet', true); set(s => Object.assign({}, s, { checklists: (s.checklists || []).filter(c => c.id !== id) })); },
       // ---- Venter på / Kanskje en dag ----
       setWaiting(id, who) {
         patch(id, t => ({ waiting: who === false ? null : { who: who || (t.waiting && t.waiting.who) || '', since: (t.waiting && t.waiting.since) || Date.now() } }));
         haptic('select');
       },
       setSomeday(id, on) {
+        snap();
         patch(id, on ? { someday: true, date: null, at: null } : { someday: false });
         say(on ? 'Flyttet til «Kanskje en dag»' : 'Tilbake i innboksen', true); haptic('select');
       },
       // ---- Synk og booking ----
       // Fletting fra skyen skal ikke stemples som nye endringer – derfor rett på setState
       cloudApply(merged, marker) {
-        setState(cur => (cur ? Object.assign({}, merged, { focus: cur.focus, timer: cur.timer, settings: Object.assign({}, merged.settings, localOnly(cur.settings)), updatedAt: marker }) : cur));
+        // Angre skal ikke ta bort det som nettopp kom fra de andre enhetene
+        if (undoRef.current && stateRef.current) undoRef.current = rebase(undoRef.current, stateRef.current, merged);
+        apply(cur => (cur ? Object.assign({}, merged, { focus: cur.focus, timer: cur.timer, settings: Object.assign({}, merged.settings, localOnly(cur.settings)), updatedAt: marker }) : cur));
       },
       importBookings(list) {
         if (!list.length) return;
@@ -527,7 +559,12 @@ export function StoreProvider({ children }) {
           if (P.placed.length >= 3 && P.doneN === P.placed.length) say('Alt i dag er gjort 🎉');
         }, 80);
       },
-      updateHabit(id, p) { set(s => Object.assign({}, s, { habits: s.habits.map(h => (h.id === id ? Object.assign({}, h, p) : h)) })); },
+      updateHabit(id, p) {
+        const y = addDays(todayKey(), -1);
+        // Nytt mål gjelder fra i dag; dagene før beholder målet de hadde
+        const keep = h => (p.target != null && p.target !== h.target && !(h.tgs || []).some(x => x.until === y) ? { tgs: (h.tgs || []).concat([{ until: y, v: h.target || 1 }]) } : {});
+        set(s => Object.assign({}, s, { habits: s.habits.map(h => (h.id === id ? Object.assign({}, h, keep(h), p) : h)) }));
+      },
       deleteHabit(id) { snap(); const h = stateRef.current.habits.find(x => x.id === id); set(s => Object.assign({}, s, { habits: s.habits.filter(x => x.id !== id) })); say('Slettet vane: ' + (h ? h.name : ''), true); },
       setProject(name, p) { set(s => Object.assign({}, s, { projects: Object.assign({}, s.projects, { [name]: Object.assign({}, (s.projects || {})[name] || {}, p) }) })); },
       distribute() {
@@ -543,7 +580,7 @@ export function StoreProvider({ children }) {
         // first: legges øverst på dagen (før alt annet), i samme rekkefølge som de ble valgt
         mapTasks(t => (ids.indexOf(t.id) >= 0 ? Object.assign({}, t, { date, at: null, someday: false, order: first ? -1e9 + now / 1e4 + ids.indexOf(t.id) : now + ids.indexOf(t.id) }) : t));
         haptic('success');
-        say(ids.length + (ids.length === 1 ? ' oppgave' : ' oppgaver') + ' flyttet til ' + (label || (date == null ? 'innboksen' : date === todayKey() ? 'i dag' : date === addDays(todayKey(), 1) ? 'i morgen' : date)), true);
+        say(ids.length + (ids.length === 1 ? ' oppgave' : ' oppgaver') + ' flyttet til ' + (label || dayLbl(date)), true);
       },
       /**
        * Nullstill dager. mode:
@@ -561,7 +598,7 @@ export function StoreProvider({ children }) {
         const I = {}; ids.forEach(id => { I[id] = true; });
         set(s => {
           const n = Object.assign({}, s);
-          if (mode === 'clear') n.tasks = s.tasks.filter(t => !I[t.id]);
+          if (mode === 'clear') n.tasks = withSkips(s.tasks, ids).filter(t => !I[t.id]);
           else n.tasks = s.tasks.map(t => {
             if (!I[t.id]) return t;
             if (mode === 'inbox') return Object.assign({}, t, { date: null, at: null });
@@ -579,28 +616,34 @@ export function StoreProvider({ children }) {
       },
       doneMany(ids) {
         if (!ids.length) return;
-        snap();
+        snap(); api._release(ids);
         mapTasks(t => (ids.indexOf(t.id) >= 0 ? Object.assign({}, t, { done: true, doneAt: Date.now() }) : t));
         haptic('success'); say(ids.length + ' markert som gjort', true);
       },
       deleteMany(ids) {
         if (!ids.length) return;
-        snap();
-        set(s => Object.assign({}, s, { tasks: s.tasks.filter(t => ids.indexOf(t.id) < 0) }));
+        snap(); api._release(ids);
+        set(s => Object.assign({}, s, { tasks: withSkips(s.tasks, ids).filter(t => ids.indexOf(t.id) < 0) }));
         haptic('medium'); say(ids.length + ' slettet', true);
       },
       /** Ny dag: ugjorte oppgaver fra tidligere dager flyttes til i dag og legges øverst (første prioritet). */
       autoCarry() {
         const s0 = stateRef.current, today = todayKey();
         if (!s0 || s0.settings.autoCarry === false || s0.settings.lastCarry === today) return;
-        const late = s0.tasks.filter(t => t.date && t.date < today && !t.done && !t.repeat && !t.someday)
-          .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.order || 0) - (b.order || 0)));
-        const ids = late.map(t => t.id);
+        // Natta hører til dagen før: jobber du forbi midnatt, flyttes ingenting før kl. 04
+        if (new Date().getHours() < 4) return;
+        const busy = s0.focus && s0.focus.running ? s0.focus.taskId : s0.timer ? s0.timer.taskId : null;
+        const all = s0.tasks.filter(t => t.date && t.date < today && !t.done && !t.missed && !t.repeat && !t.someday && t.id !== busy);
+        // Har rutinen en ny runde i dag? Da er gårsdagens bare glippet – ikke to like oppgaver på lista.
+        const again = t => t.tplId && s0.tasks.some(x => x.tplId === t.tplId && x.id !== t.id && x.date === today);
+        const miss = all.filter(again).map(t => t.id);
+        const ids = all.filter(t => !again(t)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.order || 0) - (b.order || 0))).map(t => t.id);
         const base = -1e9 + Date.now() / 1e4;
         set(s => Object.assign({}, s, {
           settings: Object.assign({}, s.settings, { lastCarry: today }),
           carryNote: ids.length ? { date: today, ids } : s.carryNote,
-          tasks: ids.length ? s.tasks.map(t => (ids.indexOf(t.id) >= 0 ? Object.assign({}, t, { carriedFrom: t.date, date: today, at: null, order: base + ids.indexOf(t.id), moves: (t.moves || 0) + 1 }) : t)) : s.tasks
+          tasks: ids.length || miss.length ? s.tasks.map(t => (miss.indexOf(t.id) >= 0 ? Object.assign({}, t, { missed: true })
+            : ids.indexOf(t.id) >= 0 ? Object.assign({}, t, { carriedFrom: t.date, hist: (t.hist || []).concat([t.date]).slice(-30), date: today, at: null, order: base + ids.indexOf(t.id), moves: (t.moves || 0) + 1 }) : t)) : s.tasks
         }));
       },
       clearCarryNote() { set(s => Object.assign({}, s, { carryNote: null })); },
@@ -618,16 +661,16 @@ export function StoreProvider({ children }) {
         if (!n) return;
         snap();
         mapTasks(t => (t.date === fromKey && !t.done && !t.repeat ? Object.assign({}, t, { date: toKey, at: null, order: Date.now() + (t.order || 0) / 1e6 }) : t));
-        haptic('success'); say(n + ' oppgaver flyttet til ' + (toKey == null ? 'innboksen' : toKey === addDays(todayKey(), 1) ? 'i morgen' : toKey), true);
+        haptic('success'); say(n + ' oppgaver flyttet til ' + dayLbl(toKey), true);
       },
       finishOnboarding() { set(s => Object.assign({}, s, { onboarded: true })); },
       showOnboarding() { set(s => Object.assign({}, s, { onboarded: false })); },
       resetDemo() { snap(); set(() => seedState()); say('Demodata lastet', true); },
-      clearAll() { snap(); set(() => emptyState()); say('Alt er tømt', true); },
+      clearAll() { snap(); cancelFocusNotice(); set(s => { const e = emptyState(); return Object.assign(e, { settings: Object.assign(e.settings, localOnly(s.settings)), deleted: s.deleted, kUpd: s.kUpd }); }); say('Alt er tømt', true); },
       task
     };
     return api;
-  }, [events, set, say]);
+  }, [events, set, say, apply]);
 
   const value = useMemo(() => ({ state, set, A, toast, say, events, setEvents }), [state, A, toast, events]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Animated, Image, LayoutAnimation, PanResponder, ScrollView, Share, TextInput, View } from 'react-native';
-import { ACCENTS, C, F, HUES, PALETTES, habitHue, projHue, solidShadow } from '../theme';
+import { ACCENTS, C, F, HUES, hue, PALETTES, habitHue, projHue, solidShadow } from '../theme';
 import { exportBackup, pickBackup } from '../native/backup';
 import { playSfx } from '../native/sound';
 import { WeekBars } from '../components/Charts';
@@ -8,18 +8,18 @@ import { projectBias } from '../logic/learn';
 import { projectForecast, projectWeeks } from '../logic/week';
 import { kr } from './TimeSheets';
 import Icon from '../components/Icon';
-import { Btn, Chip, Press, RangeSlider, Row, Segmented, Sheet, Stepper, Swatches, Switch, Tile, Txt, st } from '../components/ui';
+import { Btn, Chip, Press, RangeSlider, Row, Segmented, Sheet, Stepper, Swatches, Switch, Tile, Txt, st, RowIcon } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { useCloudStatus } from '../native/useCloud';
 import { planDay } from '../logic/plan';
-import { addDays, clock, dateLabel, fmtDur, shortDate, todayKey } from '../logic/dates';
+import { addDays, clock, dateLabel, dkey, fmtDur, shortDate, todayKey } from '../logic/dates';
 import { testFocusAlarm, testNotification } from '../native/notify';
 import { CURRENT, checkUpdate, fetchOta, getUpdate, openDownload, otaEnabled } from '../native/update';
 import { pinWidget } from '../widget/update';
 import { FOCUS_WIDGET, HABITS_WIDGET, WIDGET_NAME } from '../keys';
 import { haptic, setHaptics } from '../native/haptics';
-import { IMG } from '../assets';
+import { IMG, glassBg } from '../assets';
 
 /** Månen går gjennom fasene sine i kveldsritualet. */
 function MoonPhase() {
@@ -72,6 +72,7 @@ function ThemePreview() {
   );
   return (
     <View style={{ marginTop: 10, marginBottom: 4, borderRadius: 22, overflow: 'hidden', backgroundColor: C.bg, padding: 14, gap: 8, borderWidth: 1, borderColor: C.line }}>
+      {C.glass ? <Image source={glassBg('default', C.dark)[0]} resizeMode="cover" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, width: '100%', height: '120%' }} /> : null}
       <View style={{ position: 'absolute', width: 180, height: 180, borderRadius: 90, right: -50, top: -70, backgroundColor: C.accent, opacity: 0.16 }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View>
@@ -81,8 +82,8 @@ function ThemePreview() {
         <View style={{ paddingHorizontal: 10, height: 26, borderRadius: 13, backgroundColor: C.accent, justifyContent: 'center' }}><Txt w="b" style={{ fontSize: 11.5, color: '#FFFFFF' }}>▶ 24:10</Txt></View>
       </View>
       {row('Svare på e-poster', '09:00 · 30 m', true, null)}
-      {row('Skrive tilbud', '09:30 · 1 t', false, HUES[0] && HUES[0].c)}
-      {row('Gå tur', '12:00 · 45 m', false, HUES[3] && HUES[3].c)}
+      {row('Skrive tilbud', '09:30 · 1 t', false, hue('korall').c)}
+      {row('Gå tur', '12:00 · 45 m', false, hue('hav').c)}
     </View>
   );
 }
@@ -94,6 +95,9 @@ export function SettingsSheet() {
   const [upd, setUpd] = useState(getUpdate());
   const [checking, setChecking] = useState(false);
   const [restore, setRestore] = useState(null);
+  // Det som sletter mye krever to trykk
+  const [ask, setAsk] = useState(null);
+  const sure = (k, fn) => { if (ask === k) { setAsk(null); fn(); } else { setAsk(k); haptic('medium'); } };
   const nav = useNav();
   const S = state.settings;
   const cs = useCloudStatus();
@@ -129,8 +133,8 @@ export function SettingsSheet() {
       {page ? <Txt w="x" style={{ fontSize: 26, letterSpacing: -0.8, marginTop: -4 }}>{(MENU.find(m => m.key === page) || {}).title}</Txt> : (
         <>
           <Press scale={0.98} onPress={() => nav.open('account')} style={[st.glass, { backgroundColor: C.cardStrong, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 22 }]}>
-            <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
-              {cs.user ? <Txt w="x" style={{ fontSize: 18, color: C.accent }}>{(cs.user.email || '?')[0].toUpperCase()}</Txt> : <Icon name="users" size={20} color={C.accent} />}
+            <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.glass && !cs.user ? 'transparent' : C.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
+              {cs.user ? <Txt w="x" style={{ fontSize: 18, color: C.accent }}>{(cs.user.email || '?')[0].toUpperCase()}</Txt> : C.glass ? <Tile icon="sync" src={IMG.ill.sync} color={C.accent} size={46} /> : <Icon name="users" size={20} color={C.accent} />}
             </View>
             <View style={{ flex: 1 }}>
               <Txt w="b" numberOfLines={1} style={{ fontSize: 15 }}>{cs.user ? cs.user.email : 'Logg inn for synk'}</Txt>
@@ -203,7 +207,7 @@ export function SettingsSheet() {
               return (
                 <Press key={p.key} onPress={() => { set('palette', p.key); if (p.accent && S.accent === 'indigo') A.setSetting('accent', p.accent); }} accessibilityLabel={'Tema ' + p.name} accessibilityState={{ selected: on }}
                   style={{ flex: 1, alignItems: 'center', gap: 6 }}>
-                  <View style={{ width: '100%', aspectRatio: 0.8, borderRadius: 14, overflow: 'hidden', backgroundColor: p.sw[0], borderWidth: on ? 2.5 : 1, borderColor: on ? C.accent : C.cardBorder, padding: 6, gap: 4, justifyContent: 'flex-end' }}>
+                  <View style={{ width: '100%', aspectRatio: 0.8, borderRadius: 14, overflow: 'hidden', backgroundColor: C.glass && p.key === 'frost' ? '#EFEAFB' : p.sw[0], borderWidth: on ? 2.5 : 1, borderColor: on ? C.accent : C.cardBorder, padding: 6, gap: 4, justifyContent: 'flex-end' }}>
                     <View style={{ height: 6, width: '70%', borderRadius: 3, backgroundColor: p.sw[1] }} />
                     <View style={{ height: 6, width: '45%', borderRadius: 3, backgroundColor: p.sw[2] }} />
                     <View style={{ height: 10, borderRadius: 4, backgroundColor: p.dark ? '#22263A' : 'rgba(255,255,255,0.85)' }} />
@@ -252,7 +256,6 @@ export function SettingsSheet() {
         <Sep />
         <Toggle icon="cal" tint={T.hav} label="Hent fra kalender" sub="Avtaler blir faste blokker i dagen" value={S.cal} onChange={v => set('cal', v)} />
         <Sep />
-        <Toggle icon="rotate" tint={T.indigo} label="Rullerende dag" sub="Åpne oppgaver flyttes fram til nå" value={S.rolling} onChange={v => set('rolling', v)} />
         <Sep />
         <Toggle icon="clock" tint={T.rav} label="Buffer etter store oppgaver" sub="10 min etter alt over 1 time" value={S.buffer} onChange={v => set('buffer', v)} />
         <Sep />
@@ -340,7 +343,7 @@ export function SettingsSheet() {
           </View>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 10 }}>
-          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: otaEnabled() ? '#2E9670' : '#CF8217' }} />
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: otaEnabled() ? C.good : C.amber }} />
           <Txt style={{ flex: 1, fontSize: 12.5, color: C.muted, lineHeight: 17 }}>{otaEnabled() ? 'Oppdateres automatisk i bakgrunnen. Ny APK trengs bare en sjelden gang.' : 'Oppdateres med ett trykk: appen laster ned og åpner installasjonen selv.'}</Txt>
         </View>
         <View style={{ flexDirection: 'row', gap: 8, paddingBottom: 12, flexWrap: 'wrap' }}>
@@ -404,8 +407,8 @@ export function SettingsSheet() {
         <Toggle icon="spark" tint={T.skifer} label="Vibrasjon" sub="Lett haptikk på trykk og gester" value={S.haptics} onChange={v => set('haptics', v)} />
         <Sep />
         <Row icon="star" label="Vis introduksjon igjen" onPress={() => { nav.close(); A.showOnboarding(); }} />
-        <Row icon="rotate" label="Last inn demodata" onPress={() => { A.resetDemo(); nav.close(); }} />
-        <Row icon="trash" label="Tøm alt" color={C.imp} last onPress={() => { A.clearAll(); nav.close(); }} />
+        <Row icon="rotate" label="Last inn demodata" onPress={() => sure('demo', () => { A.resetDemo(); nav.close(); })} hint={ask === 'demo' ? 'Trykk en gang til. Alt du har lagt inn byttes ut.' : undefined} />
+        <Row icon="trash" label="Tøm alt" color={C.imp} last onPress={() => sure('all', () => { A.clearAll(); nav.close(); })} hint={ask === 'all' ? 'Trykk en gang til. ' + (cs.user ? 'Slettes også i skyen og på PC.' : 'Alt slettes.') : undefined} />
       </Group>
       ) : null}
       <Txt style={{ fontSize: 12, color: C.muted, textAlign: 'center' }}>Dagplan · lagres bare på telefonen din</Txt>
@@ -427,13 +430,13 @@ export function HabitSheet() {
           <TextInput value={h.name} onChangeText={v => A.updateHabit(h.id, { name: v })} style={{ fontFamily: F.x, fontSize: 21, color: C.text, padding: 0 }} accessibilityLabel="Navn på vanen" />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {ICONS.map(ic => (
-              <Press key={ic} onPress={() => A.updateHabit(h.id, { icon: ic })} style={[{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }, h.icon === ic ? { backgroundColor: habitHue(h).c } : st.field]}>
-                <Icon name={ic} size={19} color={h.icon === ic ? '#FFFFFF' : C.text} />
+              <Press key={ic} onPress={() => A.updateHabit(h.id, { icon: ic })} style={[{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }, h.icon === ic ? (C.glass ? [st.field, { borderWidth: 2, borderColor: C.accent }] : { backgroundColor: habitHue(h).c }) : st.field]}>
+                {C.glass ? <RowIcon name={ic} size={30} /> : <Icon name={ic} size={19} color={h.icon === ic ? '#FFFFFF' : C.text} />}
               </Press>
             ))}
           </View>
           <Txt w="b" style={{ fontSize: 13, color: C.muted }}>Farge</Txt>
-          <Swatches size={30} colors={HUES.map(x => [x.key, x.c])} value={habitHue(h).key} onChange={k => { A.updateHabit(h.id, { color: k }); haptic('select'); }} />
+          <Swatches size={30} colors={HUES.map(x => [x.key, hue(x.key).c])} value={habitHue(h).key} onChange={k => { A.updateHabit(h.id, { color: k }); haptic('select'); }} />
           <Txt w="b" style={{ fontSize: 13, color: C.muted }}>Mål per dag</Txt>
           <Stepper value={String(h.target).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (h.unit ? ' ' + h.unit : h.target > 1 ? ' ganger' : ' gang')}
             onMinus={() => A.updateHabit(h.id, { target: Math.max(1, h.target - (h.target > 1000 ? 500 : h.target > 100 ? 50 : h.target > 20 ? 5 : 1)) })}
@@ -467,7 +470,7 @@ export function HabitSheet() {
 }
 
 const STATUS = {
-  ok: ['I rute', '#2E9670'], tight: ['Knapt', '#CF8217'], late: ['Ligger etter', '#D3263A'], done: ['Ferdig', '#2E9670'], none: ['Uten frist', '#66708A']
+  get ok() { return ['I rute', C.good]; }, get tight() { return ['Knapt', C.amber]; }, get late() { return ['Ligger etter', C.imp]; }, get done() { return ['Ferdig', C.good]; }, get none() { return ['Uten frist', C.glass ? '#6A74A8' : '#66708A']; }
 };
 
 /** Prosjekt: prognose mot frist, timer per uke, frist og farge. */
@@ -482,7 +485,7 @@ export function ProjectSheet() {
   const bill = useMemo(() => {
     if (!name) return { cur: 0, prev: 0 };
     const pm = new Date(t + 'T12:00:00'); pm.setDate(1); pm.setMonth(pm.getMonth() - 1);
-    const ymPrev = pm.toISOString().slice(0, 7);
+    const ymPrev = dkey(pm).slice(0, 7);
     const sum = ym => projMinutes(state, name).filter(e => e.date.slice(0, 7) === ym).reduce((a, e) => a + e.min, 0);
     return { cur: sum(t.slice(0, 7)), prev: sum(ymPrev) };
   }, [state.focusLog, state.tasks, name, t]);
@@ -562,7 +565,7 @@ export function ProjectSheet() {
       </View>
 
       <Txt w="b" style={{ fontSize: 13, color: C.muted }}>Farge</Txt>
-      {name ? <Swatches size={28} colors={HUES.map(x => [x.key, x.c])} value={hc.key} onChange={k => { A.setProject(name, { color: k }); haptic('select'); }} /> : null}
+      {name ? <Swatches size={28} colors={HUES.map(x => [x.key, hue(x.key).c])} value={hc.key} onChange={k => { A.setProject(name, { color: k }); haptic('select'); }} /> : null}
     </Sheet>
   );
 }
@@ -590,7 +593,7 @@ export function ReviewSheet() {
               </View>
               <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
                 {[['Som anslått', x.min], ['Raskere', Math.round(x.min * 0.75)], ['+15 m', x.min + 15], ['+30 m', x.min + 30], ['Dobbelt', x.min * 2]].map(([l, v]) => (
-                  <Chip key={l} small label={l} active={x.actual === v} onPress={() => { A.patch(x.id, { actual: v }); haptic('select'); }} />
+                  <Chip key={l} small label={l} active={x.actual === v} onPress={() => { A.setActual(x.id, v, x.date); haptic('select'); }} />
                 ))}
               </View>
             </View>
@@ -689,7 +692,7 @@ function projMinutes(state, name) {
   state.tasks.forEach(t => { if ((t.project || '') === name) ids[t.id] = t; });
   const out = (state.focusLog || []).filter(f => ids[f.taskId]).map(f => ({ date: f.date, min: f.min, title: ids[f.taskId].title }));
   const logged = {}; (state.focusLog || []).forEach(f => { logged[f.taskId] = true; });
-  Object.keys(ids).forEach(id => { const t = ids[id]; if (t.done && !logged[id] && !t.repeat) out.push({ date: t.doneAt ? new Date(t.doneAt).toISOString().slice(0, 10) : t.date || '', min: t.actual > 0 ? t.actual : t.min, title: t.title }); });
+  Object.keys(ids).forEach(id => { const t = ids[id]; if (t.done && !logged[id] && !t.repeat) out.push({ date: t.doneAt ? dkey(new Date(t.doneAt)) : t.date || '', min: t.actual > 0 ? t.actual : t.min, title: t.title }); });
   return out.filter(e => e.date);
 }
 
@@ -697,7 +700,7 @@ function projMinutes(state, name) {
 function timesheet(state, name, rate) {
   const rows = projMinutes(state, name).sort((a, b) => (a.date < b.date ? -1 : 1));
   const cut = new Date(); cut.setDate(1); cut.setMonth(cut.getMonth() - 1);
-  const from = cut.toISOString().slice(0, 10);
+  const from = dkey(cut);
   const by = {};
   rows.filter(r => r.date >= from).forEach(r => { const k = r.date + '|' + r.title; by[k] = (by[k] || 0) + r.min; });
   const lines = Object.keys(by).map(k => { const [d, ti] = k.split('|'); return d + '  ' + ti + '  ' + (Math.round(by[k] / 6) / 10).toString().replace('.', ',') + ' t'; });

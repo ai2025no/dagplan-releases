@@ -1,19 +1,21 @@
 import React, { useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, Share, TextInput, View } from 'react-native';
-import { C, F, HUES, projHue } from '../theme';
+import { C, F, HUES, hue, projHue } from '../theme';
 import Icon from '../components/Icon';
-import { Btn, Chip, Press, Row, Sheet, Stepper, Swatches, Switch, Txt, st, Sheen } from '../components/ui';
+import { MonthPick, TimePick } from '../components/DatePick';
+import { Btn, Chip, Press, Row, RowIcon, Sheet, Stepper, Swatches, Switch, Txt, st, Sheen } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { planDay } from '../logic/plan';
-import { addDays, clock, dateLabel, dayTitle, fmtDur, shortDate, todayKey } from '../logic/dates';
+import { addDays, clock, dateLabel, dayTitle, dkey, fmtDur, shortDate, todayKey, weekStart } from '../logic/dates';
 import { repeatLabel } from '../logic/parse';
 import { openLink, pickImage } from '../native/attach';
 import { estimateFor } from '../logic/learn';
 import { haptic } from '../native/haptics';
+import { GLASS_IC } from '../assets';
 import { useCloudStatus } from '../native/useCloud';
 
-const REPEATS = [[null, 'Ingen'], [{ kind: 'daily' }, 'Hver dag'], [{ kind: 'weekdays' }, 'Hverdager'], ['weekly', 'Ukentlig']];
+const REPEATS = [[null, 'Aldri'], ['daily', 'Hver dag'], ['weekdays', 'Hverdager'], ['weekly', 'Ukentlig'], ['monthly', 'Månedlig']];
 
 export default function TaskSheet() {
   const { state, A, events } = useStore();
@@ -31,6 +33,10 @@ export default function TaskSheet() {
   const focusOn = t && state.focus.running && state.focus.taskId === t.id;
   const repeat = tpl ? tpl.repeat : null;
   const [viewImg, setViewImg] = React.useState(null);
+  const [pick, setPick] = useState(null);
+  const [more, setMore] = useState(false);
+  const tid = t ? t.id : null;
+  React.useEffect(() => { setPick(null); setMore(false); }, [tid]);
   const [linkDraft, setLinkDraft] = React.useState(null);
   const sameDay = t && t.date ? state.tasks.filter(x => x.date === t.date && x.id !== t.id && !x.repeat && x.after !== t.id).slice(0, 12) : [];
   const noteLinks = t && t.notes ? (t.notes.match(/https?:\/\/[^\s]+/g) || []).slice(0, 4) : [];
@@ -64,9 +70,9 @@ export default function TaskSheet() {
               [t.imp ? 'Viktig' : 'Merk viktig', 'star', () => A.patch(t.id, { imp: !t.imp }), t.imp],
               [t.done ? 'Angre' : 'Gjort', 'check', () => { A.toggleDone(t.id); if (!t.done) close(); }, t.done]
             ].map(([l, ic, fn, on]) => (
-              <Press key={l} onPress={fn} style={[{ flex: 1, height: 68, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 6 }, on ? st.ink : st.field]}>
-                {on ? <Sheen r={18} /> : null}
-                <Icon name={ic} size={20} color={on ? '#FFFFFF' : C.text} />
+              <Press key={l} onPress={fn} style={[{ flex: 1, height: 68, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 6 }, C.glass && { height: 80, borderRadius: 22, gap: 4 }, on ? st.ink : C.glass ? st.chipBg : st.field]}>
+                {on ? <Sheen r={C.glass ? 22 : 18} /> : null}
+                {C.glass && GLASS_IC[ic] ? <Image source={GLASS_IC[ic]} style={{ width: 38, height: 38 }} /> : <Icon name={ic} size={20} color={on ? '#FFFFFF' : C.text} />}
                 <Txt w="b" style={{ fontSize: 11.5, color: on ? '#FFFFFF' : C.text }}>{l}</Txt>
               </Press>
             ))}
@@ -74,9 +80,11 @@ export default function TaskSheet() {
 
           <Stepper big value={fmtDur(t.min)} sub="anslått tid" labels={['15 minutter mindre', '15 minutter mer']}
             onMinus={() => A.patch(t.id, { min: Math.max(5, t.min - 15) })} onPlus={() => A.patch(t.id, { min: Math.min(600, t.min + 15) })} />
+
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
             {[10, 15, 30, 45, 60, 90, 120, 180].map(m => <Chip key={m} small label={m < 60 ? m + 'M' : m / 60 + 'T'} active={t.min === m} onPress={() => A.patch(t.id, { min: m })} />)}
           </ScrollView>
+
           {est && !t.done && Math.abs(est.min - t.min) >= 10 ? (
             <Press scale={0.98} onPress={() => { A.patch(t.id, { min: est.min }); haptic('select'); }} accessibilityLabel={'Bruk lært varighet ' + fmtDur(est.min)}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 18, backgroundColor: C.accentSoft }}>
@@ -94,112 +102,53 @@ export default function TaskSheet() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
               <Chip small label="Innboks" icon="inbox" active={!t.date} onPress={() => A.moveTask(t.id, null)} />
               {days.map(k => <Chip key={k} small label={k === today ? 'I dag' : k === addDays(today, 1) ? 'I morgen' : dayTitle(k).slice(0, 3) + ' ' + shortDate(k).split('.')[0]} active={t.date === k} onPress={() => A.moveTask(t.id, k)} />)}
+              <Chip small icon="cal" label={t.date && days.indexOf(t.date) < 0 ? shortDate(t.date) : 'Velg dato'} active={pick === 'day' || (!!t.date && days.indexOf(t.date) < 0)} onPress={() => setPick(pick === 'day' ? null : 'day')} />
             </ScrollView>
+            {pick === 'day' ? <MonthPick value={t.date} dot={k => state.tasks.some(x => x.date === k && !x.repeat)} onPick={k => { setPick(null); A.moveTask(t.id, k); }} /> : null}
           </View>
 
-          <View style={{ gap: 8 }}>
-            <Txt w="b" style={{ fontSize: 13, color: C.muted }}>Frist {t.due ? '· ' + dueLabel(t.due) : ''}</Txt>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-              <Chip small label="Ingen" active={!t.due} onPress={() => A.patch(t.id, { due: null })} />
-              {[[today, 'I dag'], [addDays(today, 1), 'I morgen'], [nextDow(today, 5), 'Fredag'], [addDays(today, 7), 'Om 1 uke'], [addDays(today, 14), 'Om 2 uker'], [addDays(today, 30), 'Om 1 mnd']].map(([k, l]) => (
-                <Chip key={l} small label={l} active={t.due === k} onPress={() => { A.patch(t.id, { due: k }); haptic('select'); }} />
-              ))}
-            </ScrollView>
-            {t.due ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Press onPress={() => A.patch(t.id, { due: addDays(t.due, -1) })} style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: C.ghost, alignItems: 'center', justifyContent: 'center' }}><Txt w="b">−</Txt></Press>
-                <Txt w="x" style={{ minWidth: 110, textAlign: 'center' }}>{dateLabel(t.due)}</Txt>
-                <Press onPress={() => A.patch(t.id, { due: addDays(t.due, 1) })} style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: C.ghost, alignItems: 'center', justifyContent: 'center' }}><Txt w="b">+</Txt></Press>
-                <Txt style={{ flex: 1, fontSize: 11.5, color: C.muted }}>Smart-plan prioriterer oppgaver med frist innen 2 dager.</Txt>
-              </View>
-            ) : null}
-          </View>
-
-          {t.date && sameDay.length ? (
-            <View style={{ gap: 8 }}>
-              <Txt w="b" style={{ fontSize: 13, color: C.muted }}>Kan ikke starte før</Txt>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                <Chip small label="Ingen" active={!t.after} onPress={() => A.patch(t.id, { after: null })} />
-                {sameDay.map(x => <Chip key={x.id} small icon={t.after === x.id ? 'check' : undefined} label={x.title.length > 24 ? x.title.slice(0, 23) + '…' : x.title} active={t.after === x.id} onPress={() => { A.patch(t.id, { after: x.id }); haptic('select'); }} />)}
-              </ScrollView>
-            </View>
-          ) : null}
-
-          {cs.user ? (
-            <View style={[st.field, { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }]}>
-              <Icon name="heart" size={18} color={t.oss ? C.imp : C.text} />
-              <View style={{ flex: 1 }}>
-                <Txt w="s">Del i Oss</Txt>
-                <Txt style={{ fontSize: 11.5, color: C.muted }}>{!cs.ossList ? 'Sett opp «Oss» under Delte lister først' : t.oss ? 'Partneren din ser den i dagen sin' : 'Vises i dagen til partneren din' + (t.date ? '' : ' (når den har en dato)')}</Txt>
-              </View>
-              {cs.ossList ? <Switch label="Del i Oss" value={!!t.oss} onChange={v => A.setOss(t.id, v)} /> : <Chip small label="Sett opp" onPress={() => nav.open('lists', 'oss')} />}
-            </View>
-          ) : null}
-
-          <View style={[st.field, { padding: 12, gap: 10 }]}>
+          <View style={[st.field, { padding: 12, gap: 12 }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <Icon name="clock" size={18} />
-              <View style={{ flex: 1 }}>
-                <Txt w="s">Venter på svar</Txt>
-                <Txt style={{ fontSize: 11.5, color: C.muted }}>{t.waiting ? 'Siden ' + dateLabel(new Date(t.waiting.since).toISOString().slice(0, 10)).toLowerCase() + ' · påminnelse om å purre etter ' + (state.settings.waitDays || 3) + ' dager' : 'Havner i «Venter» på Uke-fanen'}</Txt>
-              </View>
-              <Switch label="Venter på svar" value={!!t.waiting} onChange={v => A.setWaiting(t.id, v ? '' : false)} />
-            </View>
-            {t.waiting ? (
-              <TextInput value={t.waiting.who} onChangeText={v => A.patch(t.id, { waiting: Object.assign({}, t.waiting, { who: v }) })} placeholder="Hvem venter du på? (valgfritt)" placeholderTextColor={C.placeholder}
-                style={[st.field, { height: 40, paddingHorizontal: 12, fontFamily: F.m, fontSize: 14, color: C.text, backgroundColor: C.ghost }]} />
-            ) : null}
-          </View>
-
-          <View style={[st.field, { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }]}>
-            <Icon name="lock" size={18} />
+            <RowIcon name="lock" />
             <View style={{ flex: 1 }}>
               <Txt w="s">Fast tidspunkt</Txt>
               <Txt style={{ fontSize: 11.5, color: C.muted }}>{t.at != null ? 'Planen bygges rundt ' + clock(t.at) : 'Lås til et klokkeslett'}</Txt>
             </View>
-            {t.at != null ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <Press onPress={() => A.patch(t.id, { at: Math.max(300, t.at - 15) })} style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: C.ghost, alignItems: 'center', justifyContent: 'center' }}><Txt w="b">−</Txt></Press>
-                <Txt w="x" style={{ minWidth: 48, textAlign: 'center', fontVariant: ['tabular-nums'] }}>{clock(t.at)}</Txt>
-                <Press onPress={() => A.patch(t.id, { at: Math.min(1365, t.at + 15) })} style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: C.ghost, alignItems: 'center', justifyContent: 'center' }}><Txt w="b">+</Txt></Press>
-              </View>
-            ) : null}
             <Switch label="Fast tidspunkt" value={t.at != null} onChange={v => A.patch(t.id, { at: v ? Math.round((pt ? pt.s : 600) / 15) * 15 : null })} />
-          </View>
-
-          <View style={[st.field, { padding: 12, gap: 10 }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <Icon name="bell" size={18} />
-              <View style={{ flex: 1 }}>
-                <Txt w="s">Påminnelse</Txt>
-                <Txt style={{ fontSize: 11.5, color: C.muted }}>{t.remind == null ? 'Ingen egen påminnelse' : (t.alarm ? 'Alarm ' : 'Varsel ') + (t.remind ? t.remind + ' min før start' : 'når den starter') + (pt ? ' · ' + clock(pt.s - t.remind) : '')}</Txt>
-              </View>
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-              {[[null, 'Av'], [0, 'Ved start'], [5, '5 min før'], [15, '15 min før'], [30, '30 min før'], [60, '1 t før']].map(([m, l]) => (
-                <Chip key={l} small label={l} active={t.remind === m || (m === null && t.remind == null)} onPress={() => { A.patch(t.id, { remind: m }); haptic('select'); }} />
-              ))}
-            </ScrollView>
-            {t.remind != null ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                <View style={{ flex: 1 }}>
-                  <Txt w="s" style={{ fontSize: 13.5 }}>Som alarm</Txt>
-                  <Txt style={{ fontSize: 11.5, color: C.muted }}>Ringer høyt, også på lydløs</Txt>
-                </View>
-                <Switch label="Som alarm" value={!!t.alarm} onChange={v => A.patch(t.id, { alarm: v })} />
-              </View>
-            ) : null}
+            {t.at != null ? <TimePick value={t.at} onPick={v => A.patch(t.id, { at: v })} /> : null}
           </View>
 
           <View style={{ gap: 8 }}>
-            <Txt w="b" style={{ fontSize: 13, color: C.muted }}>Gjenta</Txt>
+            <Txt w="b" style={{ fontSize: 13, color: C.muted }}>Gjenta {repeat ? '· ' + repeatLabel(repeat) : ''}</Txt>
             <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-              {REPEATS.map(([r, l]) => {
-                const on = r === null ? !repeat : r === 'weekly' ? repeat && repeat.kind === 'weekly' : repeat && repeat.kind === r.kind;
-                const val = r === 'weekly' ? { kind: 'weekly', dow: new Date((t.date || today) + 'T12:00:00').getDay() } : r;
-                return <Chip key={l} small label={l} active={!!on} onPress={() => A.setRepeat(t.id, val)} />;
+              {REPEATS.map(([kind, l]) => {
+                const on = kind === null ? !repeat : !!repeat && repeat.kind === kind;
+                const d = new Date((t.date || today) + 'T12:00:00');
+                const val = kind === null ? null : kind === 'weekly' ? { kind, dow: d.getDay() } : kind === 'monthly' ? { kind, day: d.getDate() } : { kind };
+                return <Chip key={l} small label={l} active={on} onPress={() => { if (!on) A.setRepeat(t.id, val); }} />;
               })}
             </View>
+            {repeat && repeat.kind === 'weekly' ? (
+              <View style={{ gap: 8 }}>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  {[1, 2, 3, 4, 5, 6, 0].map((w, i) => {
+                    const ds = repeat.dows || [repeat.dow], on = ds.indexOf(w) >= 0;
+                    return (
+                      <Press key={w} onPress={() => { const n = on ? ds.filter(x => x !== w) : ds.concat([w]); if (n.length) A.setRepeat(t.id, Object.assign({}, repeat, { dow: n[0], dows: n.length > 1 ? n : undefined })); }}
+                        accessibilityLabel={['Mandag', 'Tirsdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lørdag', 'Søndag'][i]} style={[{ flex: 1, maxWidth: 48, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center' }, on ? st.ink : st.field]}>
+                        {on ? <Sheen r={15} /> : null}
+                        <Txt w="b" style={{ fontSize: 13, color: on ? '#FFFFFF' : C.text }}>{'MTOTFLS'[i]}</Txt>
+                      </Press>
+                    );
+                  })}
+                </View>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <Chip small label="Hver uke" active={repeat.every !== 2} onPress={() => A.setRepeat(t.id, Object.assign({}, repeat, { every: undefined, from: undefined }))} />
+                  <Chip small label="Annenhver uke" active={repeat.every === 2} onPress={() => A.setRepeat(t.id, Object.assign({}, repeat, { every: 2, from: weekStart(t.date || today) }))} />
+                </View>
+              </View>
+            ) : null}
           </View>
 
           <View style={{ gap: 8 }}>
@@ -222,9 +171,107 @@ export default function TaskSheet() {
           </View>
 
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            {(state.checklists || []).map(cl => <Chip key={cl.id} small icon="list" label={cl.name + ' · ' + cl.items.length} onPress={() => A.applyChecklist(t.id, cl.id)} />)}
+            {(state.checklists || []).map(cl => <Chip key={cl.id} small icon="list" label={cl.name + ' · ' + cl.items.length} onPress={() => A.applyChecklist(t.id, cl.id)} onLongPress={() => { A.deleteChecklist(cl.id); }} />)}
             {(t.subs || []).length ? <Chip small icon="plus" label="Lagre som sjekkliste" onPress={() => A.saveChecklist(t.id, t.title)} /> : null}
+            {(state.checklists || []).length ? <Txt style={{ width: '100%', fontSize: 11.5, color: C.muted }}>Hold inne en sjekkliste for å slette den.</Txt> : null}
           </View>
+
+          <View style={{ gap: 8 }}>
+            <Txt w="b" style={{ fontSize: 13, color: C.muted }}>Notater og prosjekt</Txt>
+            <TextInput value={t.notes} onChangeText={v => A.patch(t.id, { notes: v })} placeholder="Notater, lenker, detaljer …" placeholderTextColor={C.placeholder} multiline
+              style={[st.field, { minHeight: 70, padding: 12, fontFamily: F.m, fontSize: 14, color: C.text, textAlignVertical: 'top' }]} />
+            <TextInput value={t.project} onChangeText={v => A.patch(t.id, { project: v.replace(/^#/, '') })} placeholder="Prosjekt (f.eks. Nettside)" placeholderTextColor={C.placeholder}
+              style={[st.field, { height: 44, paddingHorizontal: 12, fontFamily: F.m, fontSize: 14, color: C.text }]} />
+            {t.project ? (
+              <View style={{ gap: 6 }}>
+                <Txt style={{ fontSize: 12, color: C.muted }}>Farge for #{t.project}</Txt>
+                <Swatches size={26} colors={HUES.map(x => [x.key, hue(x.key).c])} value={projHue(state, t.project).key} onChange={k => { A.setProject(t.project, { color: k }); haptic('select'); }} />
+              </View>
+            ) : null}
+          </View>
+
+          <Press scale={0.98} onPress={() => { haptic('select'); setMore(x => !x); }} accessibilityLabel="Flere valg" style={[st.field, { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }]}>
+            <RowIcon name="list" />
+            <View style={{ flex: 1 }}>
+              <Txt w="s">Flere valg</Txt>
+              <Txt numberOfLines={1} style={{ fontSize: 11.5, color: C.muted }}>{[t.due ? 'frist ' + dueLabel(t.due) : '', t.waiting ? 'venter på svar' : '', t.remind != null ? 'påminnelse' : '', t.after ? 'etter en annen' : '', (t.files || []).length ? t.files.length + ' vedlegg' : ''].filter(Boolean).join(' · ') || 'Frist, påminnelse, venter på svar, vedlegg'}</Txt>
+            </View>
+            <Icon name={more ? 'up' : 'down'} size={16} color={C.muted} />
+          </Press>
+          {more ? (
+            <>
+          <View style={{ gap: 8 }}>
+            <Txt w="b" style={{ fontSize: 13, color: C.muted }}>Frist {t.due ? '· ' + dueLabel(t.due) : ''}</Txt>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+              <Chip small label="Ingen" active={!t.due} onPress={() => A.patch(t.id, { due: null })} />
+              {[[today, 'I dag'], [addDays(today, 1), 'I morgen'], [nextDow(today, 5), 'Fredag'], [addDays(today, 7), 'Om 1 uke'], [addDays(today, 14), 'Om 2 uker'], [addDays(today, 30), 'Om 1 mnd']].map(([k, l]) => (
+                <Chip key={l} small label={l} active={t.due === k} onPress={() => { A.patch(t.id, { due: k }); haptic('select'); }} />
+              ))}
+              <Chip small icon="cal" label="Velg dato" active={pick === 'due'} onPress={() => setPick(pick === 'due' ? null : 'due')} />
+            </ScrollView>
+            {pick === 'due' ? <MonthPick value={t.due} min={today} onPick={k => { setPick(null); A.patch(t.id, { due: k }); }} /> : null}
+            {t.due ? <Txt style={{ fontSize: 11.5, color: C.muted }}>{dateLabel(t.due)} · smart-plan tar den først når det er 2 dager igjen</Txt> : null}
+          </View>
+
+          <View style={[st.field, { padding: 12, gap: 10 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <RowIcon name="bell" />
+              <View style={{ flex: 1 }}>
+                <Txt w="s">Påminnelse</Txt>
+                <Txt style={{ fontSize: 11.5, color: C.muted }}>{t.remind == null ? 'Ingen egen påminnelse' : (t.alarm ? 'Alarm ' : 'Varsel ') + (t.remind ? t.remind + ' min før start' : 'når den starter') + (pt ? ' · ' + clock(pt.s - t.remind) : '')}</Txt>
+              </View>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+              {[[null, 'Av'], [0, 'Ved start'], [5, '5 min før'], [15, '15 min før'], [30, '30 min før'], [60, '1 t før']].map(([m, l]) => (
+                <Chip key={l} small label={l} active={t.remind === m || (m === null && t.remind == null)} onPress={() => { A.patch(t.id, { remind: m }); haptic('select'); }} />
+              ))}
+            </ScrollView>
+            {t.remind != null ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <View style={{ flex: 1 }}>
+                  <Txt w="s" style={{ fontSize: 13.5 }}>Som alarm</Txt>
+                  <Txt style={{ fontSize: 11.5, color: C.muted }}>Ringer høyt, også på lydløs</Txt>
+                </View>
+                <Switch label="Som alarm" value={!!t.alarm} onChange={v => A.patch(t.id, { alarm: v })} />
+              </View>
+            ) : null}
+          </View>
+
+          {t.date && sameDay.length ? (
+            <View style={{ gap: 8 }}>
+              <Txt w="b" style={{ fontSize: 13, color: C.muted }}>Kan ikke starte før</Txt>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                <Chip small label="Ingen" active={!t.after} onPress={() => A.patch(t.id, { after: null })} />
+                {sameDay.map(x => <Chip key={x.id} small icon={t.after === x.id ? 'check' : undefined} label={x.title.length > 24 ? x.title.slice(0, 23) + '…' : x.title} active={t.after === x.id} onPress={() => { A.patch(t.id, { after: x.id }); haptic('select'); }} />)}
+              </ScrollView>
+            </View>
+          ) : null}
+
+          <View style={[st.field, { padding: 12, gap: 10 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <RowIcon name="clock" />
+              <View style={{ flex: 1 }}>
+                <Txt w="s">Venter på svar</Txt>
+                <Txt style={{ fontSize: 11.5, color: C.muted }}>{t.waiting ? 'Siden ' + dateLabel(dkey(new Date(t.waiting.since))).toLowerCase() + ' · påminnelse om å purre etter ' + (state.settings.waitDays || 3) + ' dager' : 'Havner i «Venter» på Uke-fanen'}</Txt>
+              </View>
+              <Switch label="Venter på svar" value={!!t.waiting} onChange={v => A.setWaiting(t.id, v ? '' : false)} />
+            </View>
+            {t.waiting ? (
+              <TextInput value={t.waiting.who} onChangeText={v => A.patch(t.id, { waiting: Object.assign({}, t.waiting, { who: v }) })} placeholder="Hvem venter du på? (valgfritt)" placeholderTextColor={C.placeholder}
+                style={[st.field, { height: 40, paddingHorizontal: 12, fontFamily: F.m, fontSize: 14, color: C.text, backgroundColor: C.ghost }]} />
+            ) : null}
+          </View>
+
+          {cs.user ? (
+            <View style={[st.field, { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }]}>
+              <Icon name="heart" size={18} color={t.oss ? C.imp : C.text} />
+              <View style={{ flex: 1 }}>
+                <Txt w="s">Del i Oss</Txt>
+                <Txt style={{ fontSize: 11.5, color: C.muted }}>{!cs.ossList ? 'Sett opp «Oss» under Delte lister først' : t.oss ? 'Partneren din ser den i dagen sin' : 'Vises i dagen til partneren din' + (t.date ? '' : ' (når den har en dato)')}</Txt>
+              </View>
+              {cs.ossList ? <Switch label="Del i Oss" value={!!t.oss} onChange={v => A.setOss(t.id, v)} /> : <Chip small label="Sett opp" onPress={() => nav.open('lists', 'oss')} />}
+            </View>
+          ) : null}
 
           <View style={{ gap: 8 }}>
             <Txt w="b" style={{ fontSize: 13, color: C.muted }}>Vedlegg {(t.files || []).length ? '· ' + t.files.length : ''}</Txt>
@@ -268,20 +315,8 @@ export default function TaskSheet() {
               </View>
             ) : null}
           </View>
-
-          <View style={{ gap: 8 }}>
-            <Txt w="b" style={{ fontSize: 13, color: C.muted }}>Notater og prosjekt</Txt>
-            <TextInput value={t.notes} onChangeText={v => A.patch(t.id, { notes: v })} placeholder="Notater, lenker, detaljer …" placeholderTextColor={C.placeholder} multiline
-              style={[st.field, { minHeight: 70, padding: 12, fontFamily: F.m, fontSize: 14, color: C.text, textAlignVertical: 'top' }]} />
-            <TextInput value={t.project} onChangeText={v => A.patch(t.id, { project: v.replace(/^#/, '') })} placeholder="Prosjekt (f.eks. Nettside)" placeholderTextColor={C.placeholder}
-              style={[st.field, { height: 44, paddingHorizontal: 12, fontFamily: F.m, fontSize: 14, color: C.text }]} />
-            {t.project ? (
-              <View style={{ gap: 6 }}>
-                <Txt style={{ fontSize: 12, color: C.muted }}>Farge for #{t.project}</Txt>
-                <Swatches size={26} colors={HUES.map(x => [x.key, x.c])} value={projHue(state, t.project).key} onChange={k => { A.setProject(t.project, { color: k }); haptic('select'); }} />
-              </View>
-            ) : null}
-          </View>
+            </>
+          ) : null}
 
           <View>
             {t.date ? <Row icon="up" label="Flytt tidligere" onPress={() => A.moveStep(t.id, t.date, -1)} /> : null}

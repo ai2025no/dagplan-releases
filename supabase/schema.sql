@@ -44,6 +44,10 @@ create or replace function public.is_member(l uuid) returns boolean language sql
   select exists(select 1 from list_members where list_id = l and user_id = auth.uid());
 $$;
 
+create or replace function public.is_owner(l uuid) returns boolean language sql security definer stable set search_path = public as $$
+  select exists(select 1 from lists where id = l and owner = auth.uid());
+$$;
+
 drop policy if exists "se lister" on public.lists;
 create policy "se lister" on public.lists for select using (public.is_member(id) or owner = auth.uid());
 drop policy if exists "lage lister" on public.lists;
@@ -56,10 +60,22 @@ create policy "eier sletter" on public.lists for delete using (owner = auth.uid(
 drop policy if exists "se medlemmer" on public.list_members;
 create policy "se medlemmer" on public.list_members for select using (public.is_member(list_id));
 drop policy if exists "forlate" on public.list_members;
-create policy "forlate" on public.list_members for delete using (user_id = auth.uid());
+create policy "forlate" on public.list_members for delete using (user_id = auth.uid() or public.is_owner(list_id)); -- du kan gå ut selv, og eieren kan fjerne andre
 
 drop policy if exists "punkter" on public.list_items;
-create policy "punkter" on public.list_items for all using (public.is_member(list_id)) with check (public.is_member(list_id));
+drop policy if exists "se punkter" on public.list_items;
+create policy "se punkter" on public.list_items for select using (public.is_member(list_id));
+drop policy if exists "lage punkter" on public.list_items;
+create policy "lage punkter" on public.list_items for insert with check (public.is_member(list_id) and created_by = auth.uid());
+drop policy if exists "endre punkter" on public.list_items;
+create policy "endre punkter" on public.list_items for update using (public.is_member(list_id)) with check (public.is_member(list_id));
+drop policy if exists "slette punkter" on public.list_items;
+create policy "slette punkter" on public.list_items for delete using (public.is_member(list_id));
+-- Hvem som laget et punkt, kan ikke endres etterpå
+create or replace function public.keep_creator() returns trigger language plpgsql set search_path = public as $$
+begin new.created_by := old.created_by; new.list_id := old.list_id; return new; end $$;
+drop trigger if exists keep_creator on public.list_items;
+create trigger keep_creator before update on public.list_items for each row execute function public.keep_creator();
 
 -- Eieren blir medlem automatisk
 create or replace function public.list_owner_member() returns trigger language plpgsql security definer set search_path = public as $$
@@ -125,6 +141,12 @@ begin
   select * into p from booking_pages where slug = lower(p_slug) and enabled;
   if p.user_id is null then raise exception 'Siden finnes ikke'; end if;
   if length(coalesce(trim(p_name), '')) < 2 then raise exception 'Skriv navnet ditt'; end if;
+  -- Én booking om gangen per side: to som trykker samtidig kan ikke få samme tid
+  perform pg_advisory_xact_lock(hashtext('dagplan-booking:' || p.user_id::text));
+  if p_start <= now() then raise exception 'Tiden er allerede passert'; end if;
+  if (select count(*) from bookings b where b.owner = p.user_id and b.created_at > now() - interval '1 hour') >= 15
+    or (select count(*) from bookings b where b.owner = p.user_id and b.created_at > now() - interval '1 day') >= 40 then
+    raise exception 'Det er kommet mange bookinger nå. Prøv igjen om litt'; end if;
   e := p_start + make_interval(mins => p.minutes);
   if not exists (select 1 from jsonb_array_elements(p.free) f where (f->>'s')::timestamptz <= p_start and (f->>'e')::timestamptz >= e) then
     raise exception 'Tiden er ikke ledig lenger'; end if;

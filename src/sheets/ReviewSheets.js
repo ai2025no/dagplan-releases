@@ -3,6 +3,7 @@ import { Animated, Image, LayoutAnimation, PanResponder, View } from 'react-nati
 import { C, habitHue, projHue, solidShadow } from '../theme';
 import Icon from '../components/Icon';
 import { Btn, Chip, Press, Sheet, Txt, st, Tile } from '../components/ui';
+import { GlassBar, GlassFill } from '../components/Charts';
 import { celebrate } from '../components/Celebrate';
 import { useStore } from '../store';
 import { useNav } from '../nav';
@@ -176,9 +177,9 @@ export function WeekReviewSheet() {
       <Txt style={{ fontSize: 13, color: C.muted, marginTop: -8 }}>Uke {isoWeek(d0)} · {d0.getDate()}.–{shortDate(W.we)}</Txt>
 
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        {[['check', '#2E9670', W.doneN + '/' + W.total, 'oppgaver gjort', <Delta key="a" v={W.doneN - Pv.doneN} />],
-          ['timer', '#4F5BEA', fmtDur(W.focusMin), 'fokus', <Delta key="b" v={Math.round(W.focusMin - Pv.focusMin)} unit="dur" />],
-          ['habit', '#CF8217', W.habitPct == null ? '–' : W.habitPct + '%', 'vaner', W.habitPct == null || Pv.habitPct == null ? null : <Delta key="c" v={W.habitPct - Pv.habitPct} unit=" p.p." />]].map(([ic, col, v, l, delta]) => (
+        {[['check', C.good, W.doneN + '/' + W.total, 'oppgaver gjort', <Delta key="a" v={W.doneN - Pv.doneN} />],
+          ['timer', C.accent, fmtDur(W.focusMin), 'fokus', <Delta key="b" v={Math.round(W.focusMin - Pv.focusMin)} unit="dur" />],
+          ['habit', C.amber, W.habitPct == null ? '–' : W.habitPct + '%', 'vaner', W.habitPct == null || Pv.habitPct == null ? null : <Delta key="c" v={W.habitPct - Pv.habitPct} unit=" p.p." />]].map(([ic, col, v, l, delta]) => (
           <View key={l} style={[st.glass, { flex: 1, padding: 12, borderRadius: 18, gap: 3 }]}>
             <Tile icon={ic} color={col} size={24} />
             <Txt w="x" style={{ fontSize: 19, letterSpacing: -0.4 }}>{v}</Txt>
@@ -199,8 +200,8 @@ export function WeekReviewSheet() {
             return (
               <View key={d.key} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
                 <Txt w="b" style={{ fontSize: 10, color: best ? C.text : C.muted }}>{d.done || ''}</Txt>
-                <View style={{ width: '100%', height: 62, justifyContent: 'flex-end' }}>
-                  <View style={{ height: d.future ? 3 : Math.max(3, (d.min / maxMin) * 62), borderRadius: 5, backgroundColor: d.future ? C.faint : best ? C.accent : C.accentSoft }} />
+                <View style={{ width: '100%', height: 62, justifyContent: 'flex-end', alignItems: C.glass ? 'center' : 'stretch' }}>
+                  {C.glass ? <><GlassBar ghost h={62} width={26} /><GlassBar h={d.min ? Math.max(6, (d.min / maxMin) * 62) : 0} full={62} width={26} sel={best} /></> : <View style={{ height: d.future ? 3 : Math.max(3, (d.min / maxMin) * 62), borderRadius: 5, backgroundColor: d.future ? C.faint : best ? C.accent : C.accentSoft }} />}
                 </View>
               </View>
             );
@@ -217,11 +218,11 @@ export function WeekReviewSheet() {
         <View style={[st.glass, { padding: 14, borderRadius: 20, gap: 9 }]}>
           <Txt w="b" style={{ fontSize: 13 }}>Hvor tiden gikk</Txt>
           <View style={{ flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', backgroundColor: C.faint }}>
-            {W.projects.map(p => <View key={p.name || '_'} style={{ flex: p.min, backgroundColor: p.name ? projHue(state, p.name).c : '#9AA0B2', marginRight: 2 }} />)}
+            {W.projects.map(p => <View key={p.name || '_'} style={{ flex: p.min, backgroundColor: p.name ? projHue(state, p.name).c : C.none, marginRight: 2 }}>{C.glass ? <GlassFill vertical c={p.name ? projHue(state, p.name).c : C.none} /> : null}</View>)}
           </View>
           {W.projects.slice(0, 4).map(p => (
             <View key={p.name || '_'} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: p.name ? projHue(state, p.name).c : '#9AA0B2' }} />
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: p.name ? projHue(state, p.name).c : C.none }} />
               <Txt w="s" numberOfLines={1} style={{ flex: 1, fontSize: 13 }}>{p.name || 'Uten prosjekt'}</Txt>
               <Txt style={{ fontSize: 12, color: C.muted, fontVariant: ['tabular-nums'] }}>{fmtDur(p.min)}</Txt>
             </View>

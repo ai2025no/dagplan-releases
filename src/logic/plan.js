@@ -1,10 +1,10 @@
 import { liveRemain } from './focus';
 import { projHue } from '../theme';
-import { addDays, clock, fmtDur, nowMin, todayKey } from './dates';
+import { addDays, clock, dkey, fmtDur, nowMin, todayKey } from './dates';
 import { repeatMatches } from './parse';
 
 export const DEFAULT_SETTINGS = {
-  start: 480, end: 960, lunch: true, lunchAt: 690, cal: true, buffer: false, rolling: false,
+  start: 480, end: 960, lunch: true, lunchAt: 690, cal: true, buffer: false,
   breaks: true, energy: 'morning', evening: true, eveningAt: 1230, review: true, reviewAt: 960,
   forgot: true, soon: true, haptics: true,
   density: 'compact', hideDone: false, tasksOnly: false,
@@ -42,11 +42,12 @@ const blockFits = (b, t) => (b.project === '!' ? !!t.imp : !!b.project && (t.pro
 /** Sørger for at en oppgave med «etter» havner etter den den venter på. */
 function orderDeps(list) {
   const out = list.slice();
+  let left = out.length * 4; // to oppgaver som venter på hverandre skal ikke gå i ring
   for (let pass = 0; pass < 3; pass++) {
-    for (let i = 0; i < out.length; i++) {
+    for (let i = 0; i < out.length && left > 0; i++) {
       const t = out[i]; if (!t.after) continue;
       const j = out.findIndex(x => x.id === t.after);
-      if (j > i) { out.splice(i, 1); out.splice(j, 0, t); i--; }
+      if (j > i) { out.splice(i, 1); out.splice(j, 0, t); i--; left--; }
     }
   }
   return out;
@@ -56,16 +57,32 @@ export function dayTasks(state, key) {
   return state.tasks.filter(t => t.date === key && !t.repeat).sort((a, b) => (a.order || 0) - (b.order || 0));
 }
 
-export function habitDone(h, key) { return ((h.log || {})[key] || 0) >= (h.target || 1); }
+/** Målet som gjaldt en bestemt dag. Hever du målet i dag, står gamle dager (og rekka) som de var. */
+export function habitTarget(h, key) { const o = (h.tgs || []).find(x => key <= x.until); return (o ? o.v : h.target) || 1; }
+export function habitDone(h, key) { return ((h.log || {})[key] || 0) >= habitTarget(h, key); }
 export function habitOn(h, key) { if (h.off && h.off.indexOf(key) >= 0) return false; return h.repeat ? repeatMatches(h.repeat, key) : true; }
 
-/** Planlegger én dag: faste blokker (kalender, lunsj, faste tider, vaner med tid), smart rekkefølge, buffer, pauser, rullerende dag. */
+const ceil5 = m => Math.ceil(m / 5) * 5;
+const minOf = ts => { const d = new Date(ts); return d.getHours() * 60 + d.getMinutes(); };
+/** Samlet lengde av overlappende tidsrom innenfor [lo, hi]. */
+function covered(list, lo, hi) {
+  let sum = 0, at = lo;
+  list.filter(x => x.e > lo && x.s < hi).sort((a, b) => a.s - b.s).forEach(x => { const s = Math.max(at, x.s), e = Math.min(hi, x.e); if (e > s) { sum += e - s; at = e; } });
+  return sum;
+}
+
+/**
+ * Planlegger én dag: faste blokker (kalender, lunsj, faste tider, vaner med tid), smart rekkefølge, buffer og pauser.
+ * I dag gjelder klokka: det som er gjort ligger der det ble gjort, oppgaven du holder på med ligger nå,
+ * og resten starter tidligst nå. Planen kan derfor aldri ligge bak klokka.
+ */
 export function planDay(state, key, opts) {
   opts = opts || {};
   const S = state.settings;
   const D = dayCfg(state, key);
   const today = opts.today || todayKey();
   const now = key === today ? (opts.now != null ? opts.now : nowMin()) : key < today ? 100000 : -1;
+  const isToday = key === today;
 
   let fixed = [];
   if (S.cal) fixed = fixed.concat((opts.events || []).filter(e => e.date === key).map(e => Object.assign({ type: 'event' }, e)));
@@ -77,7 +94,7 @@ export function planDay(state, key, opts) {
   let carryEnd = 0;
   if (!opts.noCarry) {
     const prev = planDay(state, addDays(key, -1), Object.assign({}, opts, { noCarry: true }));
-    prev.placed.filter(t => t.e > 1440 && !t.done).forEach(t => {
+    prev.placed.filter(t => t.e > 1440 && !t.done && !t.pushed).forEach(t => {
       const s = Math.max(0, t.s - 1440), e = t.e - 1440;
       fixed.push({ s, e, title: t.title, type: 'carry', id: t.id, total: t.min, project: t.project, imp: t.imp, from: t.s });
       carryEnd = Math.max(carryEnd, e);
@@ -85,10 +102,34 @@ export function planDay(state, key, opts) {
   }
 
   const all = dayTasks(state, key);
-  const pinned = all.filter(t => t.at != null);
+  const placed = [];
+  // Gjort: ligger der det faktisk ble gjort
+  const didHere = t => t.done && t.at == null && t.doneAt && key <= today && dkey(new Date(t.doneAt)) === key;
+  let edge = 1440;
+  all.filter(didHere).sort((a, b) => b.doneAt - a.doneAt).forEach(t => {
+    const e = Math.max(1, Math.min(edge, minOf(t.doneAt))), len = Math.max(5, Math.round(t.actual > 0 ? t.actual : t.min));
+    const s = Math.max(0, e - len);
+    placed.push(Object.assign({}, t, { s, e, over: false, pinned: false, crosses: false }));
+    edge = s;
+  });
+  // Pågår: oppgaven med fokus eller tidtaker ligger nå
+  const f = state.focus || {}, tm = state.timer;
+  const runId = !isToday ? null : f.running && f.mode !== 'break' && f.taskId ? f.taskId : tm ? tm.taskId : null;
+  const run = runId ? all.find(t => t.id === runId && !t.done) : null;
+  let runEnd = 0;
+  if (run) {
+    const used = Math.max(0, f.taskId === runId && f.running ? (f.len * 60 - liveRemain(f, Date.now())) / 60 : (Date.now() - tm.start) / 60000);
+    const left = f.taskId === runId && f.running ? liveRemain(f, Date.now()) / 60 : Math.max(0, run.min - (run.actual || 0) - used);
+    const s = Math.max(0, Math.round(now - used)), e = Math.max(s + 5, Math.round(now + left));
+    placed.push(Object.assign({}, run, { s, e, over: e > D.e && run.at == null, pinned: run.at != null, crosses: e > 1440, running: true }));
+    runEnd = e;
+  }
+  const rest = all.filter(t => !didHere(t) && t !== run);
+  const pinned = rest.filter(t => t.at != null);
   const blocks = fixed.concat(pinned.map(t => ({ s: t.at, e: t.at + t.min, type: 'pin' }))).sort((a, b) => a.s - b.s);
-  let list = all.filter(t => t.at == null);
-  const rolling = key === today && (S.rolling || D.rolling);
+  let list = rest.filter(t => t.at == null);
+  const from = Math.max(D.s, carryEnd, isToday ? Math.max(ceil5(now), ceil5(runEnd)) : 0);
+  const pushed = isToday && from > Math.max(D.s, carryEnd);
 
   if (D.smart) {
     const done = list.filter(t => t.done), open = list.filter(t => !t.done);
@@ -99,65 +140,77 @@ export function planDay(state, key, opts) {
     const small = open.filter(t => !urgent(t) && t.min < 45).sort((a, b) => a.min - b.min);
     const energy = S.energy === 'auto' ? (energyCurve(state).pick || 'morning') : S.energy;
     list = energy === 'evening' ? done.concat(small, imp, big) : done.concat(imp, big, small);
-  } else if (rolling) {
-    list = list.filter(t => t.done).concat(list.filter(t => !t.done));
   }
   list = orderDeps(list);
 
   // Tidsblokker: fyll hver blokk med oppgaver som hører til den, resten av blokka holdes av
-  const preplaced = [];
   const blockList = blocksFor(state, key).map(b => ({ s: b.s, e: b.e, title: b.title, project: b.project, type: 'block', id: b.id }));
   blockList.forEach(b => {
-    let c = Math.max(b.s, carryEnd);
+    let c = Math.max(b.s, carryEnd, isToday ? from : 0);
     for (const t of list.slice()) {
-      if (t.done && !blockFits(b, t)) continue;
       if (!blockFits(b, t)) continue;
-      const hit = blocks.find(f => f.s < c + t.min && f.e > c);
+      const hit = blocks.find(x => x.s < c + t.min && x.e > c);
       if (hit) { if (hit.e < b.e) c = hit.e; else break; }
       if (c + t.min > b.e) continue;
-      preplaced.push(Object.assign({}, t, { s: c, e: c + t.min, over: c + t.min > D.e, pinned: false, inBlock: b.title }));
+      placed.push(Object.assign({}, t, { s: c, e: c + t.min, over: c + t.min > D.e, pinned: false, inBlock: b.title }));
       list.splice(list.indexOf(t), 1);
       c += t.min;
     }
     fixed.push(b);
-    blocks.push(b);
+    // En blokk som er i gang eller forbi skal ikke holde av tid som ikke kan brukes til den
+    if (!isToday || now < b.s || placed.some(t => t.inBlock === b.title)) blocks.push(b);
   });
   blocks.sort((a, b) => a.s - b.s);
 
-  const queue = list.slice(), placed = preplaced.slice(), breaks = [];
-  let cur = Math.max(D.s, carryEnd), cont = 0, guard = 0;
+  const queue = list.slice(), breaks = [];
+  const ready = t => !t.after || !queue.some(x => x.id === t.after);
+  let cur = from, cont = 0, guard = 0;
   while (queue.length && guard++ < 800) {
-    if (rolling && cur < now && !queue.some(t => t.done)) { cur = Math.ceil(now / 5) * 5; cont = 0; }
-    const nf = blocks.find(f => f.e > cur);
+    const nf = blocks.find(x => x.e > cur);
     if (nf && cur >= nf.s) { if (nf.type === 'lunch') cont = 0; cur = nf.e; continue; }
     const room = nf ? nf.s - cur : Infinity;
-    const idx = D.smart ? queue.findIndex(t => t.min <= room) : (queue[0].min <= room ? 0 : -1);
-    if (idx === -1) { if (nf.type === 'lunch') cont = 0; cur = nf.e; continue; }
+    const idx = D.smart ? queue.findIndex(t => t.min <= room && ready(t)) : (queue[0].min <= room ? 0 : -1);
+    if (idx === -1) {
+      if (!nf) { queue[0] = Object.assign({}, queue[0], { after: null }); continue; } // to oppgaver som venter på hverandre
+      if (nf.type === 'lunch') cont = 0; cur = nf.e; continue;
+    }
     const t = queue.splice(idx, 1)[0];
-    placed.push(Object.assign({}, t, { s: cur, e: cur + t.min, over: cur + t.min > D.e, pinned: false, crosses: cur < 1440 && cur + t.min > 1440 }));
+    placed.push(Object.assign({}, t, { s: cur, e: cur + t.min, over: cur + t.min > D.e, pinned: false, pushed, crosses: cur < 1440 && cur + t.min > 1440 }));
     cur += t.min; cont += t.min;
     if (S.buffer && t.min >= 60) { cur += 10; cont = 0; }
     else if (S.breaks && cont >= 90 && queue.length) {
-      const nb = blocks.find(f => f.e > cur);
+      const nb = blocks.find(x => x.e > cur);
       if (!nb || nb.s >= cur + 10) { breaks.push({ s: cur, e: cur + 10, title: 'Pause', type: 'break' }); cur += 10; }
       cont = 0;
     }
   }
-  pinned.forEach(t => placed.push(Object.assign({}, t, { s: t.at, e: t.at + t.min, over: t.at + t.min > D.e, pinned: true, crosses: t.at < 1440 && t.at + t.min > 1440 })));
+  // Fast tid er et valg: den gjør aldri dagen «for full», selv om den ligger etter arbeidstid
+  pinned.forEach(t => placed.push(Object.assign({}, t, { s: t.at, e: t.at + t.min, over: false, pinned: true, crosses: t.at < 1440 && t.at + t.min > 1440 })));
   placed.sort((a, b) => a.s - b.s);
   const allFixed = fixed.concat(breaks).sort((a, b) => a.s - b.s);
+  const open = placed.filter(t => !t.done);
   const total = placed.reduce((a, t) => a + t.min, 0);
   const doneMin = placed.filter(t => t.done).reduce((a, t) => a + t.min, 0);
-  const avail = (D.e - D.s) - fixed.filter(f => f.type !== 'habit' && f.type !== 'block').reduce((a, f) => a + Math.max(0, Math.min(f.e, D.e) - Math.max(f.s, D.s)), 0);
-  const end = placed.reduce((a, t) => Math.max(a, t.e), D.s);
+  const busy = fixed.filter(x => x.type !== 'block');
+  const avail = D.e - D.s - covered(busy, D.s, D.e);
+  // Ledig = det som er igjen av arbeidsdagen fra nå, minus avtaler, faste tider, pauser og det som ikke er gjort
+  const lo = isToday ? Math.min(D.e, Math.max(D.s, now)) : D.s;
+  const fast = busy.concat(placed.filter(t => t.pinned && !t.running && (!t.done || !isToday)), breaks);
+  const flex = placed.filter(t => (!t.pinned || t.running) && (!t.done || !isToday));
+  const work = flex.reduce((a, t) => a + (t.running ? Math.max(0, t.e - now) : t.min), 0);
+  const free = Math.round(D.e - lo - covered(fast, lo, D.e) - work);
+  const inDay = placed.filter(t => !(t.pinned && t.s >= D.e));
+  const ends = inDay.filter(t => !t.done).length ? inDay.filter(t => !t.done) : inDay;
+  const end = ends.reduce((a, t) => Math.max(a, t.e), D.s);
   const doneN = placed.filter(t => t.done).length;
-  const overdue = key === today ? placed.filter(t => !t.done && t.e <= now) : [];
   return {
-    key, D, now, fixed: allFixed, placed, total, doneMin, avail, free: avail - total, end, doneN, overdue,
-    over: placed.filter(t => t.over && !t.done), isToday: key === today,
+    key, D, now, fixed: allFixed, placed, total, doneMin, left: Math.round(open.reduce((a, t) => a + (t.running ? Math.max(0, t.e - now) : t.min), 0)), avail, free, end, doneN,
+    overdue: isToday ? open.filter(t => !t.running && t.e <= now) : [], next: open.find(t => t.running) || open.find(t => t.e > now) || open[0] || null,
+    closed: isToday && now >= D.e,
+    over: placed.filter(t => t.over && !t.done), isToday,
     // Etter midnatt: oppgaver som starter etter 24:00 hører egentlig til i morgen tidlig
     late: placed.filter(t => !t.done && t.s >= 1440), crossing: placed.filter(t => !t.done && t.crosses),
-    carry: fixed.filter(f => f.type === 'carry')
+    carry: fixed.filter(x => x.type === 'carry')
   };
 }
 
@@ -168,24 +221,30 @@ export function buildRows(P) {
     .sort((a, b) => a.s - b.s || (a.kind === 'task' ? 1 : -1));
   const rows = [];
   let last = P.D.s, nowDone = !P.isToday, midDone = false;
-  const open = P.placed.filter(t => !t.done && !t.pinned);
+  const open = P.placed.filter(t => !t.done && !t.pinned && !t.running);
   const nowRow = { kind: 'now', key: 'now', time: clock(P.now) };
+  // Hull som er forbi vises ikke, og et hull som er i gang begynner nå
+  const gap = (gs0, ge, tail) => {
+    const gs = P.isToday ? Math.max(gs0, ceil5(P.now)) : gs0, len = ge - gs;
+    if (len < 15) return;
+    if (!nowDone && gs0 <= P.now && P.now < ge) { rows.push(nowRow); nowDone = true; }
+    if (tail) { rows.push({ kind: 'gap', key: 'gapend', time: clock(gs), s: gs, e: ge, label: 'Ledig ' + fmtDur(len) + ' til ' + clock(ge), cand: null }); return; }
+    const cand = open.filter(t => t.s >= ge && t.min <= len).sort((a, b) => b.min - a.min)[0] || null;
+    rows.push({ kind: 'gap', key: 'gap' + gs0, time: clock(gs), s: gs, e: ge, label: 'Ledig ' + fmtDur(len), cand: cand ? cand.id : null, candTitle: cand ? cand.title : '' });
+  };
+  const midnight = () => { rows.push({ kind: 'midnight', key: 'midnight', s: 1440, late: P.late.length, crossing: P.crossing.length }); midDone = true; };
   for (const it of items) {
-    if (!midDone && (it.s >= 1440 || last > 1440)) { rows.push({ kind: 'midnight', key: 'midnight', s: 1440, late: P.late.length, crossing: P.crossing.length }); midDone = true; }
-    if (!nowDone && it.s - last >= 15 && P.now < last) { rows.push(nowRow); nowDone = true; }
-    if (it.s - last >= 15) {
-      const gs = last, ge = it.s, len = ge - gs;
-      const cand = (!P.isToday || gs >= P.now - 5) ? open.filter(t => t.s >= ge && t.min <= len).sort((a, b) => b.min - a.min)[0] : null;
-      rows.push({ kind: 'gap', key: 'gap' + gs, time: clock(gs), s: gs, e: ge, label: 'Ledig ' + fmtDur(len), cand: cand ? cand.id : null, candTitle: cand ? cand.title : '' });
-    }
+    if (!midDone && (it.s >= 1440 || last > 1440)) midnight();
+    if (!nowDone && P.now < last && it.s > P.now) { rows.push(nowRow); nowDone = true; }
+    if (it.s - last >= 15 && it.s <= 1440) gap(last, it.s);
     if (!nowDone && it.s > P.now) { rows.push(nowRow); nowDone = true; }
-    if (it.kind === 'task') rows.push(Object.assign({}, it, { key: it.id, time: clock(it.s), overdue: P.isToday && !it.done && it.e <= P.now }));
+    if (it.kind === 'task') rows.push(Object.assign({}, it, { key: it.id, time: clock(it.s), overdue: P.isToday && !it.done && !it.running && it.e <= P.now }));
     else rows.push(Object.assign({}, it, { key: it.type + it.s + (it.id || ''), time: clock(it.s) }));
     last = Math.max(last, it.e);
   }
+  if (!midDone && last > 1440) midnight();
+  if (P.placed.length) gap(last, P.D.e, true);
   if (!nowDone && P.isToday) rows.push(nowRow);
-  if (!midDone && last > 1440) rows.push({ kind: 'midnight', key: 'midnight', s: 1440, late: P.late.length, crossing: P.crossing.length });
-  if (P.D.e - last >= 15 && P.placed.length) rows.push({ kind: 'gap', key: 'gapend', time: clock(last), s: last, e: P.D.e, label: 'Ledig ' + fmtDur(P.D.e - last) + ' til ' + clock(P.D.e), cand: null });
   return rows;
 }
 
@@ -198,7 +257,7 @@ export function visibleOrder(state, key, opts) {
 export function applyOrder(state, key, ids) {
   const pos = {}; ids.forEach((id, i) => { pos[id] = i; });
   const tasks = state.tasks.map(t => (t.date === key && !t.repeat && pos[t.id] != null ? Object.assign({}, t, { order: pos[t.id] }) : t));
-  const days = Object.assign({}, state.days, { [key]: Object.assign({}, dayCfg(state, key), { smart: false }) });
+  const days = Object.assign({}, state.days, { [key]: Object.assign({}, (state.days || {})[key] || {}, { smart: false }) });
   return Object.assign({}, state, { tasks, days });
 }
 
@@ -218,7 +277,7 @@ export function widgetSnap(state, opts) {
   const open = P.placed.filter(t => !t.done);
   const hueOf = t => (t.imp ? '#D3263A' : t.project ? projHue(state, t.project).c : '#9AA0B4');
   const items = open.slice(0, 4).map(t => ({ id: t.id, title: t.title, time: clock(t.s), dur: fmtDur(t.min), done: false, c: hueOf(t) }));
-  const next = open.find(t => t.e > P.now);
+  const next = P.next;
   // Fokusstatus til widgeten
   const f = state.focus || {};
   const ft = f.taskId ? (state.tasks || []).find(t => t.id === f.taskId) : null;
@@ -235,8 +294,8 @@ export function widgetSnap(state, opts) {
   const HC = { korall: '#E8705A', rav: '#E0A23A', salvie: '#4FAE85', hav: '#3A9AD0', indigo: '#5E69EC', plomme: '#9B66E0', rose: '#E0608E', skifer: '#66708A' };
   const habits = (state.habits || []).filter(h => habitOn(h, key)).map(h => {
     const n = (h.log || {})[key] || 0;
-    let st = 0, k = key; if (n < (h.target || 1)) k = addDays(k, -1);
-    for (let i = 0; i < 400; i++) { if (!habitOn(h, k)) { k = addDays(k, -1); continue; } if (((h.log || {})[k] || 0) < (h.target || 1)) break; st++; k = addDays(k, -1); }
+    let st = 0, k = key; if (!habitDone(h, key)) k = addDays(k, -1);
+    for (let i = 0; i < 400; i++) { if (!habitOn(h, k)) { k = addDays(k, -1); continue; } if (!habitDone(h, k)) break; st++; k = addDays(k, -1); }
     return { id: h.id, name: h.name, n, target: h.target || 1, done: n >= (h.target || 1), c: HC[h.color] || '#5E69EC', streak: st };
   });
   const off = (state.habits || []).length > 0 && (state.habits || []).every(h => (h.off || []).indexOf(key) >= 0);

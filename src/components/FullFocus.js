@@ -3,7 +3,7 @@ import { Animated, Modal, Pressable, StatusBar, View, useWindowDimensions } from
 import { C } from '../theme';
 import Icon from './Icon';
 import FocusRing from './FocusRing';
-import { Txt } from './ui';
+import { Background, Txt } from './ui';
 import { fmtClock, liveRemain } from '../logic/focus';
 import { clock } from '../logic/dates';
 import { haptic } from '../native/haptics';
@@ -51,16 +51,17 @@ export default function FullFocus({ visible, focus, title, color, onClose, onTog
     <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <StatusBar hidden />
       <Pressable onPress={tap} style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center', gap: 22, padding: 24 }}>
-        <View style={{ position: 'absolute', width: size * 1.25, height: size * 1.25, borderRadius: size, backgroundColor: color, opacity: 0.08 }} />
+        {C.glass ? <Background name="focus" drift={focus.running} /> : null}
+        <View style={{ display: C.glass ? 'none' : 'flex', position: 'absolute', width: size * 1.25, height: size * 1.25, borderRadius: size, backgroundColor: color, opacity: 0.08 }} />
         <Txt w="x" numberOfLines={2} style={{ fontSize: Math.min(30, size / 14), textAlign: 'center', letterSpacing: -0.6, maxWidth: size * 1.1 }}>{title}</Txt>
-        <FocusRing size={size} stroke={Math.max(12, size / 26)} pct={pct} color={color} total={total}
+        <FocusRing size={size} stroke={C.glass ? Math.max(18, size / 20) : Math.max(12, size / 26)} pct={pct} color={color} total={total}
           onDrag={setDragSec} onDragEnd={s => { setDragSec(null); onSetElapsed(s); }}>
           <Txt w="x" style={{ fontSize: size / (remain >= 3600 ? 6.4 : 4.6), letterSpacing: -2, fontVariant: ['tabular-nums'] }}>{fmtClock(remain)}</Txt>
           <Txt style={{ fontSize: Math.max(14, size / 22), color: C.muted, marginTop: 4 }}>
             {dragSec != null ? 'brukt ' + fmtClock(dragSec) : focus.running ? 'ferdig ' + clock(end.getHours() * 60 + end.getMinutes()) : 'pauset · trykk for å fortsette'}
           </Txt>
           <Animated.View pointerEvents="none" style={{ position: 'absolute', opacity: icon, transform: [{ scale: icon.interpolate({ inputRange: [0, 1], outputRange: [1.4, 1] }) }] }}>
-            <View style={{ width: 90, height: 90, borderRadius: 45, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: 90, height: 90, borderRadius: 45, backgroundColor: C.glass ? 'rgba(97,100,218,0.86)' : 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' }}>
               <Icon name={focus.running ? 'play' : 'pause'} size={36} color="#FFFFFF" fill />
             </View>
           </Animated.View>

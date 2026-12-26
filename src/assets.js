@@ -11,6 +11,12 @@ export const IMG = {
     lavender: require('../assets/bg/lavender.jpg'),
     night: require('../assets/bg/night.jpg')
   },
+  // Auroraene til Glass-designet, og tonen de ender i nederst (bak fanelinja)
+  glassBg: {
+    day: require('../assets/glass/bg-day.jpg'), morning: require('../assets/glass/bg-morning.jpg'), evening: require('../assets/glass/bg-evening.jpg'),
+    focus: require('../assets/glass/bg-focus.jpg'), night: require('../assets/glass/bg-night.jpg'), nightFocus: require('../assets/glass/bg-night-focus.jpg')
+  },
+  fade: require('../assets/glass/fade.png'),
   ill: {
     emptyDay: require('../assets/ill2/empty-day.webp'),
     planned: require('../assets/ill2/planned.webp'),
@@ -103,6 +109,14 @@ export function bgFor(tab) {
   return 'default';
 }
 
+/** Glass-bakgrunn for et bakgrunnsnavn: [bilde, tonen nederst]. Valgte bakgrunner (varm, lavendel, lys) beholdes som de er. */
+export function glassBg(name, dark) {
+  const G = IMG.glassBg;
+  if (dark) return name === 'focus' ? [G.nightFocus, '#10142A'] : [G.night, '#10142A'];
+  const m = { default: [G.day, '#E3EAFA'], morning: [G.morning, '#EEEBFA'], evening: [G.evening, '#D9DBF6'], dusk: [G.evening, '#D9DBF6'], focus: [G.focus, '#E0E5FA'], night: [G.night, '#E3EAFA'] }[name];
+  return m || [IMG.bg[name] || G.day, '#EEEBF8'];
+}
+
 export function flameFor(streak) {
   if (streak >= 30) return IMG.flame[4];
   if (streak >= 14) return IMG.flame[3];
@@ -112,25 +126,8 @@ export function flameFor(streak) {
 }
 
 // Aktivitetsikoner valgt fra tekst (src/logic/activity.js). Til egne 3D-bilder finnes, brukes nærmeste glassikon.
-import { activityFor } from './logic/activity';
+import { ACT_FALLBACK, activityFor } from './logic/activity';
 const ACT_IMG = {}; // fylles med require('../assets/act/<nøkkel>.webp') når bildene kommer
-const ACT_FALLBACK = {
-  dog: 'heart', cat: 'heart', paw: 'heart', walk: 'shoe', hike: 'shoe', run: 'shoe', gym: 'shoe', yoga: 'leaf', bike: 'shoe',
-  padel: 'flag', tennis: 'flag', football: 'flag', handball: 'flag', volleyball: 'flag', hockey: 'flag', floorball: 'flag',
-  basketball: 'flag', golf: 'flag', ski: 'shoe', swim: 'drop', canoe: 'drop',
-  birthday: 'sparkle', party: 'sparkle', gift: 'sparkle', holiday: 'sparkle', wedding: 'heart', church: 'heart', pray: 'heart',
-  partner: 'heart', family: 'users', kids: 'users', visit: 'users', friends: 'users', meeting: 'users',
-  cafe: 'coffee', restaurant: 'lunch', meal: 'lunch', cook: 'lunch', groceries: 'lunch',
-  call: 'bell', videocall: 'users', chat: 'mail', email: 'mail', letter: 'mail', package: 'inbox', shopping: 'inbox',
-  bizztrip: 'folder', travel: 'sun', trip: 'sun', cabin: 'sun', beach: 'sun', camping: 'sun', fishing: 'drop',
-  invoice: 'doc', money: 'doc', presentation: 'chart', code: 'folder', website: 'folder', laptop: 'folder', work: 'folder',
-  write: 'doc', study: 'doc', journal: 'doc', book: 'doc',
-  boardgame: 'sparkle', gaming: 'sparkle', video: 'sparkle', cinema: 'sparkle', theater: 'sparkle', concert: 'sparkle',
-  music: 'sparkle', podcast: 'sparkle', camera: 'sparkle', art: 'sparkle',
-  meditate: 'leaf', breathe: 'leaf', doctor: 'heart', dentist: 'heart', pill: 'heart', haircut: 'sparkle',
-  water: 'drop', sleep: 'moon', clean: 'sparkle', laundry: 'drop', shower: 'drop', plant: 'leaf', garden: 'leaf',
-  tools: 'settings', car: 'settings', home: 'heart'
-};
 /** Glassbilde for en tekst, eller null når ingen aktivitet kjennes igjen. */
 export function actImage(text) {
   const k = activityFor(text);

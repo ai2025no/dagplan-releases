@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import { C } from '../theme';
 import Icon from './Icon';
-import { Press, Txt } from './ui';
+import { Press, Sheen, Txt } from './ui';
 import { clock, fmtDur, pad, todayKey } from '../logic/dates';
 import { repeatLabel } from '../logic/parse';
 import { haptic } from '../native/haptics';
@@ -124,9 +124,9 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
   const flags = [];
   if (row.overdue) flags.push(['Glemt?', C.imp]);
   if (row.crosses && !row.done) flags.push(['Fortsetter i morgen til ' + clock(row.e), C.accentText]);
-  if (row.due && !row.done) { const n = Math.round((new Date(row.due + 'T12:00:00') - new Date(todayKey() + 'T12:00:00')) / 86400000); flags.push([n < 0 ? 'Frist passert' : n === 0 ? 'Frist i dag' : n === 1 ? 'Frist i morgen' : 'Frist om ' + n + ' d', n <= 1 ? C.imp : '#CF8217']); }
-  if (row.waiting && !row.done) flags.push(['Venter' + (row.waiting.who ? ' på ' + row.waiting.who : ''), '#1D88BF']);
-  if (row.moves >= 3 && !row.done) flags.push(['Utsatt ' + row.moves + '×', '#CF8217']);
+  if (row.due && !row.done) { const n = Math.round((new Date(row.due + 'T12:00:00') - new Date(todayKey() + 'T12:00:00')) / 86400000); flags.push([n < 0 ? 'Frist passert' : n === 0 ? 'Frist i dag' : n === 1 ? 'Frist i morgen' : 'Frist om ' + n + ' d', n <= 1 ? C.imp : C.amber]); }
+  if (row.waiting && !row.done) flags.push(['Venter' + (row.waiting.who ? ' på ' + row.waiting.who : ''), C.info]);
+  if (row.moves >= 3 && !row.done) flags.push(['Utsatt ' + row.moves + '×', C.amber]);
   if (row.after && !row.done) flags.push(['Etter annen oppgave', C.muted]);
   if ((row.files || []).length) flags.push(['📎 ' + row.files.length, C.muted]);
   const pct = progress ? 1 - progress.remain / Math.max(1, progress.len * 60) : 0;
@@ -163,7 +163,8 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
       {remind ? <Icon name="bell" size={12} color={C.muted} stroke={2.2} /> : null}
       {timerOn ? <View style={[s.dot, { backgroundColor: C.imp }]} /> : null}
-      {compact && flags.length ? <View style={[s.dot, { backgroundColor: flags[0][1] }]} /> : null}
+      {compact && flags.length && !(C.glass && late) ? <View style={[s.dot, { backgroundColor: flags[0][1] }]} /> : null}
+      {C.glass && compact && pc ? <View style={[s.dot, { width: 7, height: 7, borderRadius: 4, backgroundColor: pc.c }]} /> : null}
       {compact ? <Txt w="s" style={[s.meta, late && { color: C.imp }]}>{clock(row.s)}</Txt> : null}
       <View style={s.dur}><Txt w="b" style={{ fontSize: 11.5, fontVariant: ['tabular-nums'] }}>{fmtDur(row.min)}</Txt></View>
     </View>
@@ -179,7 +180,7 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
         </View>
       ) : null}
       <View style={{ flex: 1 }}>
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.reveal, { backgroundColor: C.accent, opacity: revealR, alignItems: 'flex-start', paddingLeft: 18 }]}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.reveal, { backgroundColor: C.accent, opacity: revealR, alignItems: 'flex-start', paddingLeft: 18 }]}><Sheen r={20} />
           <View style={s.revealIn}><Icon name="check" size={17} color="#FFFFFF" stroke={3} /><Txt w="x" style={s.revealTxt}>{row.done ? 'Angre' : 'Gjort'}</Txt></View>
         </Animated.View>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.reveal, { backgroundColor: C.alt, opacity: revealL, alignItems: 'flex-end', paddingRight: 18 }]}>
@@ -237,7 +238,7 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
           ) : null}
           {progress || isNow ? (
             <View pointerEvents="none" style={{ position: 'absolute', left: 16, right: 16, bottom: 5, height: 3, borderRadius: 2, backgroundColor: C.accentSoft, overflow: 'hidden' }}>
-              <View style={{ width: Math.round((progress ? pct : (nowMin - row.s) / Math.max(1, row.e - row.s)) * 100) + '%', height: 3, backgroundColor: C.accent }} />
+              <View style={{ width: Math.round((progress ? pct : (nowMin - row.s) / Math.max(1, row.e - row.s)) * 100) + '%', height: 3, borderRadius: C.glass ? 2 : 0, overflow: 'hidden', backgroundColor: C.accent }}><Sheen r={2} /></View>
             </View>
           ) : null}
         </Animated.View>
@@ -248,7 +249,7 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
 
 function Mini({ icon, label, onPress, onIn, ink, fill }) {
   return (
-    <Press onPressIn={onIn} onPress={onPress} accessibilityLabel={label} style={{ height: 32, paddingHorizontal: 12, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: ink ? C.ink : C.ghost }}>
+    <Press onPressIn={onIn} onPress={onPress} accessibilityLabel={label} style={{ height: 32, paddingHorizontal: 12, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 6, overflow: 'hidden', backgroundColor: ink ? C.ink : C.ghost }}>{ink ? <Sheen r={16} /> : null}
       <Icon name={icon} size={13} color={ink ? '#FFFFFF' : C.text} stroke={2.2} fill={fill} />
       <Txt w="b" style={{ fontSize: 12, color: ink ? '#FFFFFF' : C.text }}>{label}</Txt>
     </Press>
@@ -257,20 +258,20 @@ function Mini({ icon, label, onPress, onIn, ink, fill }) {
 
 // Stiler bygges på nytt når temaet endres (lys/mørk)
 const s = {};
-function syncS() { if (s.__bg !== C.bg) { Object.assign(s, StyleSheet.create({
-  card: { padding: 12, borderRadius: 20, backgroundColor: C.cardStrong, borderWidth: 1, borderColor: C.cardBorder },
+function syncS() { const G = C.glass; if (s.__bg !== C.bg + G) { Object.assign(s, StyleSheet.create({
+  card: { padding: 12, borderRadius: 20, backgroundColor: C.cardStrong, borderWidth: 1, borderColor: C.cardBorder, ...(G ? { boxShadow: C.shadowRow } : null) },
   cardCompact: { paddingVertical: 10, paddingHorizontal: 12, borderRadius: 18 },
   cardOpen: { backgroundColor: C.cardStrong },
-  cardNow: { backgroundColor: C.cardStrong, shadowColor: '#2B3060', shadowOpacity: 0.16, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 5 },
-  lift: { backgroundColor: C.solid, shadowColor: '#0F1119', shadowOpacity: 0.28, shadowRadius: 22, shadowOffset: { width: 0, height: 14 }, elevation: 14 },
+  cardNow: G ? { backgroundColor: C.dark ? C.cardStrong : 'rgba(255,255,255,0.88)', boxShadow: C.shadow } : { backgroundColor: C.cardStrong, shadowColor: '#2B3060', shadowOpacity: 0.16, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 5 },
+  lift: G ? { backgroundColor: C.dark ? C.solid : '#FFFFFF', boxShadow: C.shadowUp } : { backgroundColor: C.solid, shadowColor: '#0F1119', shadowOpacity: 0.28, shadowRadius: 22, shadowOffset: { width: 0, height: 14 }, elevation: 14 },
   meta: { fontSize: 12, color: C.muted, fontVariant: ['tabular-nums'] },
   tag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 9, backgroundColor: C.ghost },
-  dur: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 9, backgroundColor: C.cardStrong },
+  dur: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: G ? 10 : 9, backgroundColor: G ? C.ghost : C.cardStrong },
   live: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, height: 26, borderRadius: 13 },
   dot: { width: 6, height: 6, borderRadius: 3 },
   reveal: { borderRadius: 20, justifyContent: 'center' },
   revealIn: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   revealTxt: { color: '#FFFFFF', fontSize: 13 }
-})); s.__bg = C.bg; } }
+})); s.__bg = C.bg + G; } }
 syncS();
 

@@ -1,3 +1,5 @@
+import { DEFAULT_SETTINGS } from './plan';
+
 // Fletting av to versjoner av planen (telefon ↔ sky ↔ PC).
 // Hver oppgave og vane har «upd» (sist endret). Slettede ligger i «deleted» {id: tidspunkt}.
 // Den nyeste endringen vinner per oppgave/vane; innstillinger og dager flettes per nøkkel.
@@ -7,19 +9,28 @@ export function stamp(prev, next, now) {
   if (!prev || prev === next) return next;
   const t = now || Date.now();
   let out = next;
-  for (const coll of ['tasks', 'habits']) {
+  for (const coll of ['tasks', 'habits', 'templates', 'checklists', 'focusLog']) {
     if (prev[coll] === next[coll] || !Array.isArray(next[coll])) continue;
     const old = {};
     (prev[coll] || []).forEach(x => { old[x.id] = x; });
     const seen = {};
     const arr = next[coll].map(x => { seen[x.id] = true; return old[x.id] === x ? x : Object.assign({}, x, { upd: t }); });
-    const gone = (prev[coll] || []).filter(x => !seen[x.id]);
+    let gone = (prev[coll] || []).filter(x => x.id && !seen[x.id]);
+    // Tidsloggen kappes i lengden: det som faller ut fordi det er gammelt er ikke slettet
+    if (coll === 'focusLog' && gone.length) { const first = next[coll].length ? Math.min.apply(null, next[coll].map(x => x.at || 0)) : 0; gone = gone.filter(x => (x.at || 0) >= first); }
     out = Object.assign({}, out, { [coll]: arr });
     if (gone.length) {
       const del = Object.assign({}, out.deleted || {});
       gone.forEach(x => { del[x.id] = t; });
       out.deleted = del;
     }
+  }
+  // Dager, prosjekter, humør og innstillinger: tidspunkt per nøkkel, så siste endring vinner
+  for (const m of ['days', 'projects', 'mood', 'settings']) {
+    if (prev[m] === next[m] || !next[m]) continue;
+    const u = Object.assign({}, (out.kUpd || {})[m] || {});
+    Object.keys(next[m]).forEach(k => { if ((prev[m] || {})[k] !== next[m][k]) u[k] = t; });
+    out = Object.assign({}, out, { kUpd: Object.assign({}, out.kUpd || {}, { [m]: u }) });
   }
   if (prev.settings !== next.settings) out = Object.assign({}, out, { settingsUpd: t });
   return out;
@@ -32,6 +43,13 @@ function mergeColl(a, b, del) {
   return Object.keys(map).map(k => map[k]).filter(x => !(del[x.id] && del[x.id] >= (x.upd || 0)));
 }
 
+/** Samme runde av en rutine laget på to enheter → behold én (den som er gjort eller sist endret). */
+function onePerDay(tasks) {
+  const best = {}, rank = t => (t.done ? 1e15 : 0) + (t.upd || 0);
+  tasks.forEach(t => { if (!t.tplId || !t.occ) return; const k = t.tplId + '|' + t.occ, b = best[k]; if (!b || rank(t) > rank(b) || (rank(t) === rank(b) && t.id < b.id)) best[k] = t; });
+  return tasks.filter(t => !t.tplId || !t.occ || best[t.tplId + '|' + t.occ] === t);
+}
+
 /** Fletter lokal (a) og fjern (b). Begge kan mangle felt. */
 export function merge(a, b) {
   if (!b || !b.tasks) return a;
@@ -41,30 +59,47 @@ export function merge(a, b) {
   // Tombstones eldre enn 60 dager trengs ikke
   const cut = Date.now() - 60 * 86400000;
   Object.keys(del).forEach(k => { if (del[k] < cut) delete del[k]; });
-  const newerSettings = (b.settingsUpd || 0) > (a.settingsUpd || 0);
-  const logKey = f => (f.id || '') + '|' + (f.at || '') + '|' + (f.taskId || '');
-  const logs = {};
-  (a.focusLog || []).concat(b.focusLog || []).forEach(f => { logs[logKey(f)] = f; });
+  const ka = a.kUpd || {}, kb = b.kUpd || {}, kUpd = {};
+  const byKey = m => {
+    const A = a[m] || {}, B = b[m] || {}, ua = ka[m] || {}, ub = kb[m] || {}, o = Object.assign({}, B, A);
+    kUpd[m] = Object.assign({}, ub, ua);
+    Object.keys(B).forEach(k => { if ((ub[k] || 0) > (ua[k] || 0)) { o[k] = B[k]; kUpd[m][k] = ub[k]; } });
+    return o;
+  };
+  // Innstillinger: den nyeste endringen per valg. Er ingen av dem stemplet, viker standardverdien (en ny telefon skal ikke nullstille de andre)
+  const settings = Object.assign({}, a.settings || {}), sa = ka.settings || {}, sb = kb.settings || {}, SB = syncable(b.settings);
+  const bNewer = (b.settingsUpd || 0) > (a.settingsUpd || 0), same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  kUpd.settings = Object.assign({}, sb, sa);
+  Object.keys(SB).forEach(k => {
+    const ta = sa[k] || 0, tb = sb[k] || 0;
+    if (tb > ta || (!ta && !tb && !same(SB[k], DEFAULT_SETTINGS[k]) && (bNewer || settings[k] === undefined || same(settings[k], DEFAULT_SETTINGS[k])))) { settings[k] = SB[k]; if (tb) kUpd.settings[k] = tb; }
+  });
+  const logId = f => (f.id ? f : Object.assign({ id: 'l' + (f.at || 0) + (f.taskId || '') }, f));
   return Object.assign({}, a, {
-    tasks: mergeColl(a.tasks, b.tasks, del),
+    tasks: onePerDay(mergeColl(a.tasks, b.tasks, del)),
     habits: mergeColl(a.habits, b.habits, del),
     deleted: del,
-    days: Object.assign({}, b.days || {}, a.days || {}),
-    projects: Object.assign({}, b.projects || {}, a.projects || {}),
-    mood: Object.assign({}, b.mood || {}, a.mood || {}),
-    templates: unionBy(a.templates, b.templates),
-    checklists: unionBy(a.checklists, b.checklists),
-    focusLog: Object.keys(logs).map(k => logs[k]).sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-1500),
-    settings: newerSettings ? Object.assign({}, a.settings, syncable(b.settings)) : a.settings,
+    days: byKey('days'), projects: byKey('projects'), mood: byKey('mood'), kUpd,
+    templates: mergeColl(a.templates, b.templates, del),
+    checklists: mergeColl(a.checklists, b.checklists, del),
+    focusLog: mergeColl((a.focusLog || []).map(logId), (b.focusLog || []).map(logId), del).sort((x, y) => (x.at || 0) - (y.at || 0)).slice(-1500),
+    settings,
     settingsUpd: Math.max(a.settingsUpd || 0, b.settingsUpd || 0)
   });
 }
 
-function unionBy(a, b) {
-  const m = {};
-  (b || []).forEach(x => { m[x.id] = x; });
-  (a || []).forEach(x => { m[x.id] = x; });
-  return Object.keys(m).map(k => m[k]);
+/** Legger det som nettopp kom fra skyen (cur → merged) inn i et angre-punkt, så Angre bare tar tilbake det du selv gjorde. */
+export function rebase(snap, cur, merged) {
+  const out = Object.assign({}, snap);
+  for (const coll of ['tasks', 'habits', 'templates', 'checklists', 'focusLog']) {
+    const c = {}, m = {}, ch = {};
+    (cur[coll] || []).forEach(x => { c[x.id] = x; });
+    (merged[coll] || []).forEach(x => { m[x.id] = x; if (!c[x.id] || (x.upd || 0) > (c[x.id].upd || 0)) ch[x.id] = x; });
+    const list = (snap[coll] || []).filter(x => !(c[x.id] && !m[x.id])).map(x => { const n = ch[x.id]; delete ch[x.id]; return n || x; });
+    out[coll] = list.concat(Object.keys(ch).map(k => ch[k]));
+  }
+  out.deleted = Object.assign({}, merged.deleted || {});
+  return out;
 }
 
 // Innstillinger som er knyttet til den enkelte enheten følger ikke med i synk

@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { LayoutAnimation, Share, TextInput, View } from 'react-native';
-import { C, F, HUES, projHue } from '../theme';
+import { C, F, hue, projHue } from '../theme';
 import Icon from '../components/Icon';
 import { Btn, Chip, DurationPicker, Press, Segmented, Sheet, Stepper, Txt, st, Tile } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
-import { planDay } from '../logic/plan';
+import { habitDone, habitOn, planDay } from '../logic/plan';
 import { habitStreak } from '../logic/model';
-import { addDays, clock, dateLabel, dayTitle, fmtDur, todayKey } from '../logic/dates';
+import { addDays, clock, dateLabel, dayTitle, dkey, fmtDur, todayKey } from '../logic/dates';
 import { haptic } from '../native/haptics';
 
 const EASE = { duration: 220, create: { type: 'easeInEaseOut', property: 'opacity' }, update: { type: 'spring', springDamping: 0.85 }, delete: { type: 'easeInEaseOut', property: 'opacity' } };
@@ -149,7 +149,7 @@ export function MonthReportSheet() {
         <Press onPress={() => off < 0 && setOff(o => o + 1)} accessibilityLabel="Neste måned" style={[st.chipBg, { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', opacity: off < 0 ? 1 : 0.35 }]}><Icon name="chevR" size={17} /></Press>
       </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        {[['check', '#2E9670', String(R.done), 'oppgaver'], ['clock', '#4F5BEA', fmtDur(R.worked), 'arbeid'], ['timer', '#8A50D6', fmtDur(R.focus), 'fokus']].map(([ic, c, v, l]) => (
+        {[['check', C.good, String(R.done), 'oppgaver'], ['clock', C.accent, fmtDur(R.worked), 'arbeid'], ['timer', C.plum, fmtDur(R.focus), 'fokus']].map(([ic, c, v, l]) => (
           <View key={l} style={[st.glass, { flex: 1, padding: 12, borderRadius: 18, gap: 3 }]}>
             <Tile icon={ic} color={c} size={24} />
             <Txt w="x" style={{ fontSize: 18 }}>{v}</Txt>
@@ -166,7 +166,7 @@ export function MonthReportSheet() {
           </View>
           {R.projects.map(p => (
             <Press key={p.name || '_'} disabled={!p.name} onPress={() => nav.open('project', p.name)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: p.name ? projHue(state, p.name).c : '#9AA0B2' }} />
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: p.name ? projHue(state, p.name).c : C.none }} />
               <Txt w="s" numberOfLines={1} style={{ flex: 1, fontSize: 13 }}>{p.name || 'Uten prosjekt'}</Txt>
               {p.amount ? <Txt style={{ fontSize: 12, color: C.muted }}>{kr(p.amount)}</Txt> : null}
               <Txt w="b" style={{ width: 64, textAlign: 'right', fontSize: 12.5, fontVariant: ['tabular-nums'] }}>{fmtDur(p.min)}</Txt>
@@ -196,7 +196,7 @@ export const kr = n => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g,
 
 export function monthReport(state, ym) {
   const inM = k => !!k && k.slice(0, 7) === ym;
-  const doneKey = t => (t.doneAt ? new Date(t.doneAt).toISOString().slice(0, 10) : t.date);
+  const doneKey = t => (t.doneAt ? dkey(new Date(t.doneAt)) : t.date);
   const done = state.tasks.filter(t => !t.repeat && t.done && inM(doneKey(t)));
   const worked = done.reduce((a, t) => a + (t.actual > 0 ? t.actual : t.min), 0);
   const focus = (state.focusLog || []).filter(f => inM(f.date)).reduce((a, f) => a + f.min, 0);
@@ -220,10 +220,10 @@ export function monthReport(state, ym) {
     for (let d = 1; d <= days; d++) {
       const k = ym + '-' + String(d).padStart(2, '0');
       if (k > todayKey()) break;
-      if (h.off && h.off.indexOf(k) >= 0) continue;
-      on++; if (((h.log || {})[k] || 0) >= (h.target || 1)) dn++;
+      if (!habitOn(h, k)) continue;
+      on++; if (habitDone(h, k)) dn++;
     }
-    return { id: h.id, name: h.name, pct: on ? Math.round((dn / on) * 100) : 0, c: (HUES.find(x => x.key === h.color) || HUES[0]).c };
+    return { id: h.id, name: h.name, pct: on ? Math.round((dn / on) * 100) : 0, c: hue(h.color || 'korall').c };
   }).filter(h => h.pct > 0 || true);
   const moods = Object.keys(state.mood || {}).filter(inM).map(k => state.mood[k]);
   return { done: done.length, worked, focus, projects, billable, billMin, best: bk ? { key: bk, n: byDay[bk] } : null, habits, moodAvg: moods.length ? moods.reduce((a, x) => a + x, 0) / moods.length : 0, moodN: moods.length, streaks: (state.habits || []).map(h => habitStreak(h)) };

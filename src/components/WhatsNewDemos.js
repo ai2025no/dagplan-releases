@@ -191,8 +191,8 @@ function CarryDemo() {
         </View>
       ))}
       <Animated.View style={{ position: 'absolute', left: 8, width: 78, top: y, transform: [{ translateX: x }] }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, padding: 5, borderRadius: 8, backgroundColor: C.solid, borderWidth: 1.5, borderColor: '#CF8217' }}>
-          <View style={{ width: 9, height: 9, borderRadius: 5, borderWidth: 1.5, borderColor: '#CF8217' }} /><Bar w="55%" h={5} c="#CF8217" />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, padding: 5, borderRadius: 8, backgroundColor: C.solid, borderWidth: 1.5, borderColor: C.amber }}>
+          <View style={{ width: 9, height: 9, borderRadius: 5, borderWidth: 1.5, borderColor: C.amber }} /><Bar w="55%" h={5} c={C.amber} />
         </View>
       </Animated.View>
     </View>
@@ -246,7 +246,7 @@ function WeekDemo() {
 
 /** Innstillinger med forhåndsvisning */
 function SettingsDemo() {
-  const cols = ['#5E69EC', '#E0604B', '#2E9670', '#8A50D6'];
+  const cols = ['#5E69EC', C.coral, C.good, C.plum];
   const [i, setI] = useState(0);
   useEffect(() => { const iv = setInterval(() => setI(x => (x + 1) % cols.length), 1100); return () => clearInterval(iv); }, []);
   return (
@@ -303,12 +303,12 @@ export function TypeDemo() {
   const shown = txt.slice(0, Math.min(n, txt.length)), added = n > txt.length + 2, done = n > txt.length + 12;
   return (
     <View style={{ width: 250, gap: 10 }}>
-      <View style={{ height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.8)', borderWidth: 1, borderColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 4 }}>
+      <View style={{ height: 44, borderRadius: 22, backgroundColor: C.dark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.8)', borderWidth: 1, borderColor: C.dark ? 'rgba(255,255,255,0.2)' : '#FFFFFF', flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 4 }}>
         <Txt style={{ flex: 1, fontSize: 14, color: shown ? C.text : C.muted }}>{added ? 'Ny oppgave …' : shown || 'Ny oppgave …'}<Txt style={{ color: '#8E86F2' }}>{!added && n % 6 < 3 ? '|' : ''}</Txt></Txt>
         <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#6266E6', alignItems: 'center', justifyContent: 'center' }}><Icon name="plus" size={16} color="#FFFFFF" stroke={2.6} /></View>
       </View>
       {added ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.65)', borderWidth: 1, borderColor: '#FFFFFF' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 18, backgroundColor: C.dark ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.65)', borderWidth: 1, borderColor: C.dark ? 'rgba(255,255,255,0.2)' : '#FFFFFF' }}>
           <Image source={done ? GLASS_IC.check : (actImageFor('Tur med Kiara') || GLASS_IC.shoe)} style={{ width: 34, height: 34 }} />
           <Txt w="s" style={{ flex: 1, fontSize: 14, color: done ? C.muted : C.text, textDecorationLine: done ? 'line-through' : 'none' }}>Tur med Kiara</Txt>
           <Txt style={{ fontSize: 12, color: C.muted }}>30 m</Txt>

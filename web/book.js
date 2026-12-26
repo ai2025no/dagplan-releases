@@ -17,7 +17,7 @@ async function load() {
   try {
     page = await Cloud.bookingPage(slug);
     if (!page) { app.innerHTML = '<div class="glass card"><h1>Fant ikke siden</h1><p class="muted">Booking-siden er stengt eller finnes ikke.</p></div>'; return; }
-    slots = slotsFrom(page.free, page.busy, page.minutes, 15);
+    slots = slotsFrom(page.free, page.busy, page.minutes, 15).filter(s => new Date(s).getTime() > Date.now() + 300000);
     const days = [...new Set(slots.map(keyOf))];
     if (!dayK || !days.includes(dayK)) dayK = days[0] || null;
     render();
@@ -26,16 +26,17 @@ async function load() {
 
 function render() {
   if (done) {
-    app.innerHTML = `<div class="glass card center"><div class="ok">✓</div><h1>Booket!</h1>
+    app.innerHTML = `<div class="glass card center"><img class="ok" src="../img/ill/all-done.webp" width="150" alt=""><h1>Booket!</h1>
       <p>${esc(longDay(done))} kl. ${time(done)}</p><p class="muted">${esc(page.minutes)} minutter. Tiden ligger nå i kalenderen til den du booket hos.</p>
       <a class="btn soft" href="${ics()}" download="booking.ics">Legg i kalenderen min</a></div>`;
     return;
   }
   const days = [...new Set(slots.map(keyOf))];
   const today = slots.filter(s => keyOf(s) === dayK);
-  app.innerHTML = `<div class="glass card">
+  app.innerHTML = `<div class="glass card"><img class="hero" src="../img/ill/booking.webp" width="128" alt="">
     <div class="label">${esc(page.minutes)} min · ${days.length} ${days.length === 1 ? 'dag' : 'dager'} med ledige tider</div>
     <h1>${esc(page.title)}</h1>${page.intro ? `<p class="muted">${esc(page.intro)}</p>` : ''}
+    ${err && !pick ? `<p class="err" role="alert">${esc(err)}. Velg en annen tid.</p>` : ''}
     ${days.length ? `<div class="days">${days.map(k => { const d = new Date(k + 'T12:00'); return `<button class="${k === dayK ? 'on' : ''}" data-k="${k}"><span>${d.toLocaleDateString('nb-NO', { weekday: 'short' })}</span><b>${d.getDate()}</b><small>${d.toLocaleDateString('nb-NO', { month: 'short' })}</small></button>`; }).join('')}</div>
       <div class="slots">${today.map(s => `<button class="${s === pick ? 'on' : ''}" data-s="${s}">${time(s)}</button>`).join('')}</div>` :
       '<p class="muted">Ingen ledige tider akkurat nå. Prøv igjen senere.</p>'}
@@ -69,4 +70,4 @@ app.addEventListener('submit', async e => {
 });
 window.addEventListener('hashchange', () => location.reload());
 load();
-setInterval(() => { if (!pick && !done) load(); }, 60000);
+setInterval(() => { if (!pick && !done && page) load(); }, 60000);

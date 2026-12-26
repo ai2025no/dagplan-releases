@@ -11,7 +11,7 @@ import { haptic } from '../native/haptics';
  */
 export default function FocusRing({ size, stroke = 12, pct, color, total, onDrag, onDragEnd, children, track, fill }) {
   const R = (size - stroke) / 2 - 8;
-  const CIRC = 2 * Math.PI * R;
+  const CIRC = 2 * Math.PI * R, TR = R - stroke / 2 - 13;
   const [drag, setDrag] = useState(null);
   const ref = useRef({});
   ref.current.total = total; ref.current.onDrag = onDrag; ref.current.onDragEnd = onDragEnd; ref.current.pct = pct;
@@ -72,23 +72,30 @@ export default function FocusRing({ size, stroke = 12, pct, color, total, onDrag
       {C.glass ? (
         <Svg width={size} height={size} style={{ position: 'absolute' }}>
           <Defs>
-            <LinearGradient id="frArc" x1="0" y1="0" x2="1" y2="1">
+            <LinearGradient id="frArc" x1="1" y1="0.5" x2="0" y2="0.5">
               <Stop offset="0" stopColor="#F4B496" /><Stop offset="0.45" stopColor="#B49BEA" /><Stop offset="1" stopColor="#6F86EC" />
             </LinearGradient>
             <RadialGradient id="frFill" cx="0.35" cy="0.25" rx="0.8" ry="0.8">
-              <Stop offset="0" stopColor="#FFFFFF" stopOpacity={C.dark ? 0.16 : 0.85} />
-              <Stop offset="0.6" stopColor="#FFFFFF" stopOpacity={C.dark ? 0.05 : 0.35} />
-              <Stop offset="1" stopColor={C.dark ? '#FFFFFF' : '#C9C2F2'} stopOpacity={C.dark ? 0.02 : 0.25} />
+              <Stop offset="0" stopColor="#FFFFFF" stopOpacity={C.dark ? 0.17 : 0.9} />
+              <Stop offset="0.6" stopColor={C.dark ? '#C9C2FF' : '#FFFFFF'} stopOpacity={C.dark ? 0.08 : 0.58} />
+              <Stop offset="1" stopColor={C.dark ? '#8DB2EE' : '#D9D3FA'} stopOpacity={C.dark ? 0.1 : 0.55} />
             </RadialGradient>
+            <LinearGradient id="frRim" x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor="#FFFFFF" stopOpacity={C.dark ? 0.16 : 0.85} /><Stop offset="0.5" stopColor={C.dark ? '#B49BEA' : '#FFFFFF'} stopOpacity={C.dark ? 0.08 : 0.35} /><Stop offset="1" stopColor={C.dark ? '#8DB2EE' : '#FFFFFF'} stopOpacity={C.dark ? 0.16 : 0.7} />
+            </LinearGradient>
           </Defs>
-          <Circle cx={size / 2} cy={size / 2} r={R + stroke / 2 + 6} fill={C.dark ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.28)'} stroke={C.dark ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.85)'} strokeWidth={1.2} />
-          <Circle cx={size / 2} cy={size / 2} r={R} stroke={C.dark ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.8)'} strokeWidth={stroke} fill="url(#frFill)" />
+          {/* skål av glass: ytre kant, spor for buen, linse i midten og 60 minuttstreker */}
+          <Circle cx={size / 2} cy={size / 2} r={R + stroke / 2 + 5} fill="url(#frRim)" stroke={C.dark ? 'rgba(226,222,255,0.22)' : 'rgba(255,255,255,0.95)'} strokeWidth={1.5} />
+          <Circle cx={size / 2} cy={size / 2} r={R} stroke={C.dark ? 'rgba(10,10,34,0.42)' : 'rgba(146,128,232,0.20)'} strokeWidth={stroke} fill="none" />
+          <Circle cx={size / 2} cy={size / 2} r={R - stroke / 2 - 1} fill="url(#frFill)" stroke={C.dark ? 'rgba(226,222,255,0.16)' : 'rgba(255,255,255,0.95)'} strokeWidth={1.5} />
+          <Circle cx={size / 2} cy={size / 2} r={TR} stroke={C.dark ? 'rgba(217,214,255,0.34)' : 'rgba(84,76,170,0.30)'} strokeWidth={6} fill="none" strokeDasharray={'1.6 ' + ((2 * Math.PI * TR) / 60 - 1.6)} transform={'rotate(-90.3 ' + size / 2 + ' ' + size / 2 + ')'} />
+          <Circle cx={size / 2} cy={size / 2} r={TR - 1} stroke={C.dark ? 'rgba(217,214,255,0.75)' : 'rgba(84,76,170,0.62)'} strokeWidth={9} fill="none" strokeLinecap="butt" strokeDasharray={'2.4 ' + ((2 * Math.PI * (TR - 1)) / 12 - 2.4)} transform={'rotate(-90.4 ' + size / 2 + ' ' + size / 2 + ')'} />
           <Circle cx={size / 2} cy={size / 2} r={R} stroke="url(#frArc)" strokeWidth={stroke} fill="none" strokeLinecap="round"
             strokeDasharray={CIRC + ' ' + CIRC} strokeDashoffset={CIRC * (1 - p)} transform={'rotate(-90 ' + size / 2 + ' ' + size / 2 + ')'} />
           <Circle cx={size / 2} cy={size / 2} r={R - stroke * 0.25} stroke="#FFFFFF" strokeOpacity={0.5} strokeWidth={stroke * 0.18} fill="none" strokeLinecap="round"
             strokeDasharray={CIRC + ' ' + CIRC} strokeDashoffset={CIRC * (1 - p)} transform={'rotate(-90 ' + size / 2 + ' ' + size / 2 + ')'} />
           {knob ? <Circle cx={kx} cy={ky} r={knob + (drag != null ? 9 : 6)} fill="#B49BEA" opacity={drag != null ? 0.3 : 0.2} /> : null}
-          {knob ? <Circle cx={kx} cy={ky} r={knob} fill="#FFFFFF" stroke="url(#frArc)" strokeWidth={3} /> : null}
+          {knob ? <Circle cx={kx} cy={ky} r={knob} fill="#FFFFFF" stroke="#A99BEA" strokeWidth={3} /> : null}
           {knob ? <Circle cx={kx - knob * 0.25} cy={ky - knob * 0.3} r={knob * 0.35} fill="#FFFFFF" opacity={0.9} /> : null}
         </Svg>
       ) : (

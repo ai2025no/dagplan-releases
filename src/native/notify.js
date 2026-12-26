@@ -27,6 +27,10 @@ const daily = (h, m) => ({ type: TT.DAILY || 'daily', hour: h, minute: m, channe
 const weekly = (weekday, h, m) => ({ type: TT.WEEKLY || 'weekly', weekday, hour: h, minute: m, channelId: CH });
 const inSec = (s, ch) => ({ type: TT.TIME_INTERVAL || 'timeInterval', seconds: Math.max(1, Math.round(s)), channelId: ch || CH });
 
+// Varsler legges inn og fjernes i kø. Uten kø kunne en «fjern» som var i gang, ta med seg et varsel som nettopp ble lagt inn.
+let chain = Promise.resolve();
+const queued = fn => (...a) => { const r = chain.then(() => fn(...a)); chain = r.catch(() => {}); return r; };
+
 export async function initNotifications() {
   try {
     if (Platform.OS === 'android') {
@@ -52,7 +56,8 @@ function dateAt(key, min) {
 }
 
 /** Planlegger alle varsler på nytt (unntatt en pågående fokusøkt). */
-export async function rescheduleAll(state, events) {
+export const rescheduleAll = queued(rescheduleAll_);
+async function rescheduleAll_(state, events) {
   try {
     const list = await Notifications.getAllScheduledNotificationsAsync();
     for (const n of list) {
@@ -140,10 +145,11 @@ let focusIds = [];
  * Planlegger varsler for en fokusøkt: ferdig (alarm/lyd/vibrasjon/stille), og valgfritt halvveis og «5 min igjen».
  * opts: { mode, half, five, total }
  */
-export async function scheduleFocusNotice(sec, title, body, opts) {
+export const scheduleFocusNotice = queued(scheduleFocusNotice_);
+async function scheduleFocusNotice_(sec, title, body, opts) {
   const o = opts || {};
   try {
-    await cancelFocusNotice();
+    await cancelFocusNotice_();
     const ch = FOCUS_CH[o.mode] || FOCUS_CH.sound;
     const loud = o.mode === 'alarm' || o.mode === 'sound';
     focusIds.push(await Notifications.scheduleNotificationAsync({
@@ -159,7 +165,8 @@ export async function scheduleFocusNotice(sec, title, body, opts) {
     }
   } catch (e) {}
 }
-export async function cancelFocusNotice() {
+export const cancelFocusNotice = queued(cancelFocusNotice_);
+async function cancelFocusNotice_() {
   const ids = focusIds; focusIds = [];
   for (const id of ids) { try { await Notifications.cancelScheduledNotificationAsync(id); } catch (e) {} }
   // Også varsler fra før appen ble startet på nytt
@@ -193,16 +200,18 @@ export function onNotificationOpen(cb) {
 
 // ---- Pause-påminnelse: «Fortsette med X?» når fokus har stått på pause en stund ----
 let nudgeId = null;
-export async function scheduleNudge(title, min) {
+export const scheduleNudge = queued(scheduleNudge_);
+async function scheduleNudge_(title, min) {
   try {
-    await cancelNudge();
+    await cancelNudge_();
     nudgeId = await Notifications.scheduleNotificationAsync({
       content: { title: 'Fortsette med ' + title + '?', body: 'Fokus har stått på pause i ' + (min || 15) + ' minutter. Trykk for å fortsette.', data: { kind: 'focus', sub: 'nudge' } },
       trigger: inSec((min || 15) * 60)
     });
   } catch (e) {}
 }
-export async function cancelNudge() {
+export const cancelNudge = queued(cancelNudge_);
+async function cancelNudge_() {
   const id = nudgeId; nudgeId = null;
   if (id) { try { await Notifications.cancelScheduledNotificationAsync(id); } catch (e) {} }
 }

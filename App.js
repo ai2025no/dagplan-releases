@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, AppState, Easing, Linking, PanResponder, Platform, Pressable, Share, Text as RNText, UIManager, Vibration, View, useColorScheme } from 'react-native';
+import { Animated, AppState, Easing, Linking, PanResponder, Platform, Pressable, Share, Text as RNText, UIManager, Vibration, View, useColorScheme, useWindowDimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SplashScreen from 'expo-splash-screen';
 import { useFonts, Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold } from '@expo-google-fonts/manrope';
 import { StoreProvider, useStore } from './src/store';
 import { NavProvider, useNav } from './src/nav';
-import { Background } from './src/components/ui';
+import { Background, BottomFade } from './src/components/ui';
 import TabBar from './src/components/TabBar';
 import Toast from './src/components/Toast';
 import DayScreen from './src/screens/DayScreen';
@@ -49,7 +49,8 @@ const SCREENS = { day: DayScreen, week: WeekScreen, focus: FocusScreen, habits: 
 
 function Shell() {
   const { state, events, setEvents, A } = useStore();
-  rememberInsets(useSafeAreaInsets());
+  const insets = useSafeAreaInsets(); rememberInsets(insets);
+  const winW = useWindowDimensions().width;
   const nav = useNav();
   const scheme = useColorScheme();
   if (state) {
@@ -230,13 +231,15 @@ function Shell() {
 
   const Screen = SCREENS[nav.tab] || DayScreen;
   if (!state.onboarded) return <View style={{ flex: 1 }}><StatusBar style={C.dark ? 'light' : 'dark'} /><Onboarding /></View>;
+  const bgImg = paletteOf(state.settings.palette).img, bgName = (state.settings.bgMode || 'auto') === 'auto' ? bgFor(nav.tab) : state.settings.bgMode;
   return (
     <View style={{ flex: 1 }} {...swipe.panHandlers}>
-      {paletteOf(state.settings.palette).img ? <Background name={(state.settings.bgMode || 'auto') === 'auto' ? bgFor(nav.tab) : state.settings.bgMode} /> : <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.bg }} />}
+      {bgImg ? <Background name={bgName} drift={nav.tab === 'focus' && state.focus.running} /> : <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.bg }} />}
       <StatusBar style={C.dark ? 'light' : 'dark'} />
-      <Animated.View style={{ flex: 1, width: '100%', maxWidth: nav.tab === 'day' ? 1180 : 760, alignSelf: 'center', opacity: a, transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [nav.dir * 22, 0] }) }] }}>
+      <Animated.View style={{ flex: 1, width: '100%', maxWidth: nav.tab === 'day' || (C.glass && winW >= 760) ? 1180 : 760, alignSelf: 'center', opacity: a, transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [nav.dir * 22, 0] }) }].concat(C.glass ? [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1] }) }] : []) }}>
         <Screen />
       </Animated.View>
+      <BottomFade name={bgName} flat={!bgImg} height={Math.max(insets.bottom, 10) + 64 + 40} />
       <TabBar />
       <Toast />
       <TaskSheet />

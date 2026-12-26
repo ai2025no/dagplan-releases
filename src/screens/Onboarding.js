@@ -1,8 +1,8 @@
 import React, { useRef, useState } from 'react';
-import { Animated, Dimensions, Image, ScrollView, View } from 'react-native';
+import { Animated, useWindowDimensions, Image, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from '../theme';
-import { Btn, Press, Txt, st } from '../components/ui';
+import { Background, Btn, Press, Txt, st } from '../components/ui';
 import Icon from '../components/Icon';
 import { useStore } from '../store';
 import { IMG } from '../assets';
@@ -20,7 +20,9 @@ const PAGES = [
 export default function Onboarding() {
   const { state, A } = useStore();
   const insets = useSafeAreaInsets();
-  const W = Dimensions.get('window').width;
+  const { width: W, height: Hh } = useWindowDimensions(); // følger med når telefonen brettes
+  const zoom = C.glass && W >= 700 ? 1.6 : 1;
+  const top = C.glass ? Math.min(W * 1.15, Hh * 0.58) : W * 1.15, box = Math.min(W * 0.86, 460); // brettet ut: hold demoen og teksten på skjermen
   const x = useRef(new Animated.Value(0)).current;
   const ref = useRef(null);
   const [page, setPage] = useState(0);
@@ -30,20 +32,21 @@ export default function Onboarding() {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
+      {C.glass ? <Background name="morning" /> : null}
       <Animated.ScrollView ref={ref} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={16}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { x } } }], { useNativeDriver: true, listener: e => { const p = Math.round(e.nativeEvent.contentOffset.x / W); if (p !== page) { setPage(p); haptic('select'); } } })}>
         {PAGES.map((p, i) => {
           const r = [(i - 1) * W, i * W, (i + 1) * W];
           return (
             <View key={i} style={{ width: W, flex: 1 }}>
-              <View style={{ width: W, height: W * 1.15, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-                <Image source={C.dark ? IMG.bg.night : IMG.bg.light} resizeMode="cover" style={{ position: 'absolute', width: W, height: W * 1.15 }} />
-                <Animated.View style={{ width: W * 0.86, height: W * 0.78, alignItems: 'center', justifyContent: 'center',
+              <View style={{ width: W, height: top, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+                {C.glass ? null : <Image source={C.dark ? IMG.bg.night : IMG.bg.light} resizeMode="cover" style={{ position: 'absolute', width: W, height: W * 1.15 }} />}
+                <Animated.View style={{ width: C.glass ? box : W * 0.86, height: C.glass ? box * 0.9 : W * 0.78, alignItems: 'center', justifyContent: 'center',
                   transform: [{ translateX: x.interpolate({ inputRange: r, outputRange: [W * 0.45, 0, -W * 0.45], extrapolate: 'clamp' }) }, { scale: x.interpolate({ inputRange: r, outputRange: [0.8, 1, 0.8], extrapolate: 'clamp' }) }, { rotate: x.interpolate({ inputRange: r, outputRange: ['8deg', '0deg', '-8deg'], extrapolate: 'clamp' }) }] }}>
-                  {React.createElement(ONB_DEMOS[p.img])}
+                  <View style={{ transform: [{ scale: zoom }] }}>{React.createElement(ONB_DEMOS[p.img])}</View>
                 </Animated.View>
               </View>
-              <View style={{ paddingHorizontal: 28, marginTop: -40 }}>
+              <View style={{ paddingHorizontal: 28, marginTop: C.glass ? 0 : -40, width: '100%', maxWidth: C.glass ? 560 : undefined, alignSelf: 'center' }}>
                 <View style={[st.glass, { borderRadius: 28, padding: 22, gap: 10 }]}>
                   <Txt w="x" style={{ fontSize: 25, letterSpacing: -0.6 }}>{p.t}</Txt>
                   <Txt style={{ fontSize: 14.5, lineHeight: 22, color: C.muted }}>{p.b}</Txt>

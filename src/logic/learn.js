@@ -4,6 +4,9 @@ export function normTitle(t) {
   return String(t || '').toLowerCase().replace(/\(\d\/\d\)/g, ' ').replace(/[0-9]+/g, ' ').replace(/[^a-zæøåäöüé ]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+// Småord skal ikke gjøre to oppgaver «like»
+const STOP = ['med', 'til', 'for', 'fra', 'hos', 'ved', 'den', 'det', 'der', 'som', 'mot', 'per', 'opp', 'inn', 'min', 'mitt', 'alle', 'noe', 'ang', 'etter', 'over', 'under'];
+
 function median(a) {
   const s = a.slice().sort((x, y) => x - y), n = s.length;
   return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
@@ -21,7 +24,7 @@ export function estimateFor(state, title, opts) {
   if (o.tplId) { hits = done.filter(t => t.tplId === o.tplId); kind = 'repeat'; }
   if (!hits.length && key.length >= 3) { hits = done.filter(t => normTitle(t.title) === key); kind = 'same'; }
   if (!hits.length && key.length >= 3) {
-    const words = key.split(' ').filter(w => w.length > 2);
+    const words = key.split(' ').filter(w => w.length > 2 && STOP.indexOf(w) < 0);
     if (words.length >= 2) {
       const need = Math.max(2, Math.ceil(words.length * 0.6));
       hits = done.filter(t => { const k = normTitle(t.title).split(' '); return words.filter(w => k.indexOf(w) >= 0).length >= need; });

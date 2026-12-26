@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Image, LayoutAnimation, ScrollView, View } from 'react-native';
+import { Animated, Image, LayoutAnimation, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, TAB_H, habitHue } from '../theme';
 import Icon from '../components/Icon';
 import Composer from '../components/Composer';
-import { Chip, FadeIn, Glass, Label, Press, Ring, Tile, Txt, st, Sheen } from '../components/ui';
+import { Chip, Columns, FadeIn, Glass, Label, Press, Ring, Tile, Txt, st, Sheen } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
-import { habitDone, habitOn } from '../logic/plan';
+import { habitDone, habitOn, habitTarget } from '../logic/plan';
 import { habitStreak } from '../logic/model';
 import { addDays, clock, isoWeek, LET, todayKey, weekStart } from '../logic/dates';
 import { repeatLabel } from '../logic/parse';
@@ -35,7 +35,7 @@ function Flame({ streak, size = 16 }) {
     loop.start(); return () => loop.stop();
   }, []);
   return (
-    <Animated.Image source={flameFor(streak)} resizeMode="contain" style={{ width: size, height: size,
+    <Animated.Image source={C.glass ? GLASS_IC.flame : flameFor(streak)} resizeMode="contain" style={{ width: C.glass ? size + 4 : size, height: C.glass ? size + 4 : size,
       transform: [{ scaleY: a.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1.1] }) }, { rotate: a.interpolate({ inputRange: [0, 1], outputRange: ['-5deg', '5deg'] }) }] }} />
   );
 }
@@ -68,7 +68,7 @@ function habitStats(h, t) {
   for (let i = 365; i >= 0; i--) {
     const k = addDays(t, -i);
     const n = (h.log || {})[k] || 0;
-    if (n) total += n >= (h.target || 1) ? 1 : 0;
+    if (n && habitDone(h, k)) total++;
     if (!habitOn(h, k)) continue;
     const d = habitDone(h, k);
     if (d) { run++; best = Math.max(best, run); } else if (k !== t) run = 0;
@@ -84,7 +84,7 @@ function habitStats(h, t) {
     const col = [];
     for (let d = 0; d < 7; d++) {
       const k = addDays(start, w * 7 + d);
-      col.push({ k, future: k > t, on: habitOn(h, k), v: Math.min(1, ((h.log || {})[k] || 0) / (h.target || 1)), today: k === t });
+      col.push({ k, future: k > t, on: habitOn(h, k), v: Math.min(1, ((h.log || {})[k] || 0) / habitTarget(h, k)), today: k === t });
     }
     grid.push(col);
   }
@@ -117,7 +117,9 @@ export default function HabitsScreen() {
   const nav = useNav();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(null);
-  const [overview, setOverview] = useState(false);
+  const { width: winW } = useWindowDimensions();
+  const two = C.glass && winW >= 760;
+  const [overview, setOverview] = useState(two); // brettet ut er det plass til uka fra start
   const t = todayKey();
   const ws = weekStart(t);
   const today = state.habits.filter(h => habitOn(h, t));
@@ -149,7 +151,7 @@ export default function HabitsScreen() {
         </Press>
       </View>
 
-      <ScrollView style={{ flex: 1, marginTop: 14 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 20, gap: 8 }} keyboardShouldPersistTaps="handled">
+      <ScrollView style={[{ flex: 1, marginTop: 14 }, C.glass && { marginHorizontal: 8, borderRadius: 26 }]} contentContainerStyle={{ paddingHorizontal: C.glass ? 8 : 16, paddingBottom: 20, gap: C.glass ? 12 : 8 }} keyboardShouldPersistTaps="handled">
         <Glass style={{ padding: 12, gap: 10, backgroundColor: C.glassLo }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Txt w="b" style={{ fontSize: 13 }}>{mood ? 'Formen i dag' : 'Hvordan er formen i dag?'}</Txt>
@@ -193,7 +195,7 @@ export default function HabitsScreen() {
                         const k = addDays(ws, d), dn = habitDone(h, k), onDay = habitOn(h, k);
                         return (
                           <View key={d} style={{ flex: 1, alignItems: 'center' }}>
-                            <View style={{ width: 16, height: 16, borderRadius: 5, backgroundColor: dn ? hc.c : !onDay ? 'transparent' : k > t ? C.ghost : hc.soft, borderWidth: k === t && !dn ? 1.5 : 0, borderColor: hc.c }} />
+                            <View style={{ width: C.glass ? 22 : 16, height: C.glass ? 22 : 16, borderRadius: C.glass ? 8 : 5, ...(C.glass && dn ? { boxShadow: 'inset 0px 2px 3px rgba(255,255,255,0.55)' } : null), backgroundColor: dn ? hc.c : !onDay ? 'transparent' : k > t ? C.ghost : hc.soft, borderWidth: k === t && !dn ? 1.5 : 0, borderColor: hc.c }} />
                           </View>
                         );
                       })}
@@ -213,7 +215,7 @@ export default function HabitsScreen() {
           </Glass>
         ) : null}
 
-        {state.habits.map((h, i) => {
+        <Columns wide={two} gap={10} left={[0, 2, 4, 6, 8, 10, 12, 14, 16, 18]}>{state.habits.map((h, i) => {
           const done = habitDone(h, t), on = habitOn(h, t), n = (h.log || {})[t] || 0;
           const hc = habitHue(h);
           const isOpen = open === h.id;
@@ -223,8 +225,8 @@ export default function HabitsScreen() {
             <FadeIn key={h.id} delay={i * 30}>
               <Press scale={0.985} onPress={() => anim(() => setOpen(isOpen ? null : h.id))} onLongPress={() => { haptic('medium'); nav.open('habit', h.id); }} delayLongPress={350}
                 accessibilityLabel={h.name + (isOpen ? ', skjul detaljer' : ', vis detaljer')}
-                style={[st.glass, { padding: 10, paddingRight: 12, borderRadius: 20, opacity: on ? 1 : 0.65 }, isOpen && { backgroundColor: C.cardStrong, borderColor: hc.mid, padding: 12 }]}>
-                {isOpen ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 20, backgroundColor: hc.soft }} /> : null}
+                style={[st.glass, { padding: 10, paddingRight: 12, borderRadius: C.glass ? 24 : 20, opacity: on ? 1 : 0.65 }, isOpen && { backgroundColor: C.cardStrong, borderColor: hc.mid, padding: 12 }]}>
+                {isOpen ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: C.glass ? 24 : 20, backgroundColor: hc.soft }} /> : null}
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                   {h.target > 1 ? (
                     C.glass ? <Ring size={42} stroke={3.5} pct={n / h.target} color={hc.c} track={hc.soft}><Tile icon={h.icon || 'leaf'} src={actImage(h.name)} color={hc.c} size={28} /></Ring>
@@ -257,7 +259,7 @@ export default function HabitsScreen() {
                       {LET.map((l, d) => {
                         const k = addDays(ws, d), dn = habitDone(h, k), past = k < t, isT = k === t, onDay = habitOn(h, k);
                         return (
-                          <Press key={d} disabled={k > t || !onDay} onPress={() => { A.habitSet(h.id, k, dn ? 0 : h.target); haptic('select'); }} style={{ alignItems: 'center', gap: 4, width: 36 }} accessibilityLabel={l + (dn ? ' gjort' : '')}>
+                          <Press key={d} disabled={k > t || !onDay} onPress={() => { A.habitSet(h.id, k, dn ? 0 : habitTarget(h, k)); haptic('select'); }} style={{ alignItems: 'center', gap: 4, width: 36 }} accessibilityLabel={l + (dn ? ' gjort' : '')}>
                             <Txt w={isT ? 'x' : 's'} style={{ fontSize: 10.5, color: isT ? hc.c : C.muted }}>{l}</Txt>
                             <View style={[{ width: 34, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
                               dn ? { backgroundColor: hc.c } : !onDay ? { borderWidth: 1, borderColor: C.faint } : isT ? { borderWidth: 2, borderColor: hc.c, backgroundColor: C.cardStrong } : past ? { backgroundColor: C.card } : { borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.checkOff }]}>
@@ -302,7 +304,7 @@ export default function HabitsScreen() {
                     </View>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                       {h.target > 1 ? <Mini icon="x" label="En mindre" onPress={() => A.habitSet(h.id, t, n - 1)} /> : null}
-                      <Mini icon="rotate" label="Gjorde i går" onPress={() => { A.habitSet(h.id, addDays(t, -1), h.target); haptic('success'); }} />
+                      <Mini icon="rotate" label="Gjorde i går" onPress={() => { A.habitSet(h.id, addDays(t, -1), habitTarget(h, addDays(t, -1))); haptic('success'); }} />
                       <Mini icon="settings" label="Rediger" onPress={() => nav.open('habit', h.id)} />
                     </View>
                   </View>
@@ -310,7 +312,7 @@ export default function HabitsScreen() {
               </Press>
             </FadeIn>
           );
-        })}
+        })}</Columns>
         {state.habits.length ? <Txt style={{ fontSize: 11.5, color: C.muted, textAlign: 'center', marginTop: 4 }}>Trykk for uke og statistikk · hold for å redigere</Txt> : null}
       </ScrollView>
       <Composer mode="habit" placeholder="Ny vane … f.eks. Trening 45M kl7 hverdager" onSubmit={txt => { LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut); A.addHabit(txt); }} />

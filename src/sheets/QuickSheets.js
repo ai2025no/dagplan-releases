@@ -3,7 +3,7 @@ import { Image, LayoutAnimation, PanResponder, ScrollView, Share, TextInput, Vie
 import { exportDay } from '../native/calendar';
 import { C, projHue } from '../theme';
 import Icon from '../components/Icon';
-import { Btn, Chip, DurationPicker, Press, Scrub, Sheet, st, Switch, Txt } from '../components/ui';
+import { Btn, Chip, DurationPicker, Press, Scrub, Sheet, st, Switch, Txt, RowIcon } from '../components/ui';
 import { demoFor } from '../components/WhatsNewDemos';
 import { useStore } from '../store';
 import { useNav } from '../nav';
@@ -51,8 +51,8 @@ export function QuickSheet() {
       <View style={[st.glass, { borderRadius: 22, overflow: 'hidden' }]}>
         {items.map(([ic, label, fn, danger], i) => (
           <Press key={label} scale={0.98} onPress={go(fn)} accessibilityLabel={label}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, paddingHorizontal: 16, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
-            <Icon name={ic} size={18} color={danger ? C.imp : C.text} stroke={2.1} />
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: C.glass ? 10 : 14, paddingHorizontal: 16, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
+            <RowIcon name={ic} color={danger ? C.imp : C.text} />
             <Txt w="b" style={{ fontSize: 15, color: danger ? C.imp : C.text }}>{label}</Txt>
           </Press>
         ))}

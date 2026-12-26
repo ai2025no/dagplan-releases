@@ -38,7 +38,8 @@ export const C = {
   glass: true,
   orbA: '#FFB8A3',
   orbB: '#B7A4FF',
-  orbC: '#8ED6FF'
+  orbC: '#8ED6FF',
+  amber: '#CF8217', good: '#2E9670', info: '#1D88BF', plum: '#8A50D6', coral: '#E0604B', rosa: '#E0608E', none: '#9AA0B2'
 };
 
 export const F = {
@@ -105,6 +106,44 @@ const PAL = {
 };
 export const paletteOf = key => PALETTES.find(p => p.key === key) || PALETTES[0];
 
+// ---- Glass (3D): frostet perlemor, fersken → lilla → blå. Klassisk bruker aldri disse. ----
+/** Palettens faste stopp. PEARL = lyse flater med indigo skrift, INKG = primærknapp med hvit skrift. */
+export const PEARL = ['#FBD9C6', '#DCCBF7', '#BCD0FA'];
+const PEARL_D = ['#E6BDA8', '#B9A5EC', '#94B0F1'];
+export const pearl = i => (C.dark ? PEARL_D : PEARL)[i];
+export const GLASS = {
+  light: {
+    bg: '#EFEFFA', text: '#1B1C3A', muted: '#4A4E6E', alt: '#6E7FD8', ink: '#6164DA', inkTop: '#7F72DE',
+    card: 'rgba(255,255,255,0.56)', cardStrong: 'rgba(255,255,255,0.74)', cardBorder: 'rgba(255,255,255,0.86)', chip: 'rgba(255,255,255,0.68)',
+    sheet: '#F4F3FC', field: 'rgba(255,255,255,0.82)', faint: 'rgba(92,84,160,0.13)', line: 'rgba(92,84,160,0.11)', ghost: 'rgba(98,90,180,0.08)',
+    checkOff: 'rgba(98,90,180,0.36)', switchOff: '#CBCBE2', gap: 'rgba(98,90,180,0.28)', ghostBar: 'rgba(98,90,180,0.12)',
+    scrim: 'rgba(38,32,84,0.38)', placeholder: 'rgba(48,46,96,0.74)', bar: 'rgba(252,251,255,0.97)', overlay: 'rgba(255,255,255,0)', okBg: 'rgba(141,178,238,0.26)', okText: '#33569B',
+    imp: '#A83C63', warnBg: 'rgba(238,176,196,0.36)', glyph: '#4448A8', groove: 'rgba(146,128,232,0.17)',
+    shadow: 'inset 0px 1px 1px rgba(255,255,255,0.95), 0px 10px 26px rgba(86,74,160,0.10)',
+    shadowRow: 'inset 0px 1px 1px rgba(255,255,255,0.95), 0px 3px 10px rgba(86,74,160,0.07)',
+    shadowUp: 'inset 0px 1px 1px rgba(255,255,255,1), 0px 14px 34px rgba(86,74,160,0.22)',
+    shadowInk: 'inset 0px 1px 1px rgba(255,255,255,0.55), inset 0px -6px 10px rgba(50,44,140,0.16), 0px 6px 14px rgba(88,84,200,0.30)',
+    shadowPearl: 'inset 0px 2px 2px rgba(255,255,255,0.95), inset 0px -8px 14px rgba(120,104,214,0.18), 0px 10px 24px rgba(104,90,190,0.26)'
+  },
+  dark: {
+    bg: '#0F1122', text: '#EFEFFB', muted: '#BFC0DC', alt: '#4B5391', ink: '#6C6FE0', inkTop: '#8B80E8',
+    card: 'rgba(150,146,226,0.12)', cardStrong: 'rgba(156,152,232,0.17)', cardBorder: 'rgba(206,202,255,0.16)', chip: 'rgba(160,156,236,0.17)',
+    sheet: '#191B33', field: 'rgba(170,166,240,0.11)', faint: 'rgba(190,186,255,0.14)', line: 'rgba(190,186,255,0.10)', ghost: 'rgba(190,186,255,0.10)',
+    checkOff: 'rgba(200,196,255,0.40)', switchOff: '#40446A', gap: 'rgba(200,196,255,0.26)', ghostBar: 'rgba(190,186,255,0.14)',
+    scrim: 'rgba(5,5,16,0.62)', placeholder: 'rgba(222,220,255,0.55)', bar: 'rgba(28,30,56,0.98)', overlay: 'rgba(0,0,0,0)', okBg: 'rgba(141,178,238,0.18)', okText: '#A9C6F6',
+    imp: '#F8B8C8', warnBg: 'rgba(242,163,184,0.17)', glyph: '#D9D6FF', groove: 'rgba(190,186,255,0.12)', solid: '#3A3D68',
+    shadow: 'inset 0px 1px 1px rgba(226,222,255,0.16), 0px 10px 26px rgba(4,4,18,0.30)',
+    shadowRow: 'inset 0px 1px 1px rgba(226,222,255,0.14), 0px 3px 10px rgba(4,4,18,0.20)',
+    shadowUp: 'inset 0px 1px 1px rgba(226,222,255,0.24), 0px 14px 34px rgba(4,4,18,0.55)',
+    shadowInk: 'inset 0px 1px 1px rgba(255,255,255,0.40), inset 0px -6px 10px rgba(30,24,100,0.24), 0px 6px 16px rgba(108,111,224,0.36)',
+    shadowPearl: 'inset 0px 2px 2px rgba(255,255,255,0.75), inset 0px -8px 14px rgba(84,68,190,0.30), 0px 10px 28px rgba(140,124,240,0.30)'
+  }
+};
+/** Avstand, radius og tekst: bruk disse i nye flater. */
+export const SP = { xs: 4, s: 8, m: 12, l: 16, xl: 24, xxl: 32 };
+export const RAD = { tag: 10, row: 20, card: 26, sheet: 34 };
+export const TY = { display: 34, h1: 24, h2: 18, body: 15, small: 12.5, micro: 11 };
+
 let themeNow = null;
 /** Bytter lys/mørk og fargetema. Returnerer true hvis noe endret seg (så stilene kan bygges på nytt). */
 export function applyTheme(dark, palette, design) {
@@ -119,9 +158,26 @@ export function applyTheme(dark, palette, design) {
   // Glass: ingen knallrødt – varsler i myk rosa/korall som passer paletten
   C.imp = glass ? (dk ? '#F08DA0' : '#D2557A') : (dk ? '#FF6B7D' : '#D3263A');
   C.warnBg = glass ? (dk ? 'rgba(240,141,160,0.16)' : 'rgba(244,180,150,0.28)') : (dk ? 'rgba(255,107,125,0.16)' : 'rgba(211,38,58,0.14)');
+  GKEYS.forEach(k => { C[k] = undefined; });
+  if (glass) {
+    const g = dk ? GLASS.dark : GLASS.light, own = !dk && PAL[pal.key] ? PAL[pal.key] : {};
+    Object.keys(g).forEach(k => { if (own[k] === undefined) C[k] = g[k]; });
+  }
+  // Statusfarger: samme jobb i begge design, tonet i glass
+  C.amber = glass ? (dk ? '#F2C79C' : '#8C571D') : '#CF8217';
+  C.good = glass ? (dk ? '#A9C6F6' : '#33569B') : '#2E9670';
+  C.info = glass ? (dk ? '#A9C6F6' : '#3F62B0') : '#1D88BF';
+  C.plum = glass ? (dk ? '#CDB9F6' : '#7A5AC4') : '#8A50D6';
+  C.coral = glass ? (dk ? '#F4B496' : '#B05C3E') : '#E0604B';
+  C.rosa = glass ? (dk ? '#EFB2D0' : '#B0508A') : '#E0608E';
+  C.none = glass ? '#B4BDE8' : '#9AA0B2';
+  BREAK = glass ? '#5F93DC' : '#2E9D6A';
   current = null;
   return true;
 }
+
+// Nøkler som bare finnes i glass
+const GKEYS = ['glyph', 'groove', 'shadow', 'shadowRow', 'shadowUp', 'shadowInk', 'shadowPearl'];
 
 let current = null;
 /** Bytter aksentfarge i hele appen. Kalles før hver tegning – billig og idempotent. */
@@ -130,8 +186,9 @@ export function applyAccent(key) {
   const a = ACCENTS.find(x => x.key === key) || ACCENTS[0];
   current = a.key;
   const dk = C.dark;
-  C.accent = dk && a.key === 'grafitt' ? '#8C93B0' : a.c;
-  C.accentText = dk ? (a.key === 'grafitt' ? '#C9CDDC' : a.c) : a.t;
+  const tone = C.glass && a.key === 'indigo'; // indigo tones til paletten i glass
+  C.accent = dk && a.key === 'grafitt' ? '#8C93B0' : tone ? (dk ? '#8E90F4' : '#6164DA') : a.c;
+  C.accentText = tone ? (dk ? '#C3C2FF' : '#4448A8') : dk ? (a.key === 'grafitt' ? '#C9CDDC' : a.c) : a.t;
   C.accentSoft = rgba(C.accent, dk ? 0.22 : 0.14);
   C.event = rgba(C.accent, dk ? 0.16 : 0.10);
   C.eventBorder = rgba(C.accent, 0.5);
@@ -148,6 +205,11 @@ export const HUES = [
   { key: 'rose', c: '#E0608E' },
   { key: 'skifer', c: '#66708A' }
 ];
+// Samme nøkler, tonet inn i fersken → lilla → blå. «t» er skrift på lys flate (kontrast ≥ 4,5).
+const HUES_G = {
+  korall: ['#F0A184', '#9C4A30'], rav: ['#EDBE8E', '#86551C'], salvie: ['#93C7CB', '#28646C'], hav: ['#86B6EE', '#2C5C9C'],
+  indigo: ['#7C8FF0', '#3F4DB4'], plomme: ['#B49BEA', '#6A48B0'], rose: ['#E3A0C2', '#94406C'], skifer: ['#AEB8E2', '#4A5488']
+};
 export function hue(key, seed) {
   let h = HUES.find(x => x.key === key);
   if (!h) {
@@ -155,8 +217,9 @@ export function hue(key, seed) {
     let n = 0; for (let i = 0; i < s.length; i++) n = (n * 31 + s.charCodeAt(i)) >>> 0;
     h = HUES[n % HUES.length];
   }
-  return { key: h.key, c: h.c, soft: rgba(h.c, 0.16), mid: rgba(h.c, 0.32) };
+  if (C.glass) { const g = HUES_G[h.key]; return { key: h.key, c: g[0], t: C.dark ? g[0] : g[1], soft: rgba(g[0], C.dark ? 0.2 : 0.24), mid: rgba(g[0], 0.5) }; }
+  return { key: h.key, c: h.c, t: h.c, soft: rgba(h.c, 0.16), mid: rgba(h.c, 0.32) };
 }
-export const BREAK = '#2E9D6A';
+export let BREAK = '#2E9D6A'; // tones i applyTheme
 export const projHue = (state, name) => hue((((state && state.projects) || {})[name] || {}).color, name);
 export const habitHue = h => hue(h && h.color, h && (h.name || h.id));

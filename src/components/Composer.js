@@ -82,7 +82,7 @@ export default function Composer({ onSubmit, mode = 'task', dateKey, placeholder
           ))}
         </View>
       ) : null}
-      <View style={[st.chipBg, { flexDirection: 'row', alignItems: 'center', height: 52, borderRadius: 26, paddingLeft: 18, paddingRight: 6, gap: 6, backgroundColor: C.cardStrong }, hearing && { borderColor: C.accent }]}>
+      <View style={[st.chipBg, { flexDirection: 'row', alignItems: 'center', height: 52, borderRadius: 26, paddingLeft: 18, paddingRight: 6, gap: 6, backgroundColor: C.cardStrong }, C.glass && { height: 56, borderRadius: 28, paddingRight: 7, backgroundColor: C.dark ? 'rgba(44,46,80,0.96)' : 'rgba(255,255,255,0.90)', boxShadow: C.shadow }, C.glass && focused && { borderColor: C.accent, borderWidth: 1.5 }, hearing && { borderColor: C.accent }]}>
         <TextInput ref={ref} value={text} onChangeText={setText} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onSubmitEditing={submit} blurOnSubmit={false} returnKeyType="done"
           placeholder={hearing ? 'Lytter …' : placeholder} placeholderTextColor={C.placeholder} accessibilityLabel={placeholder}
           style={{ flex: 1, fontFamily: F.m, fontSize: 15, color: C.text, paddingVertical: 0 }} />

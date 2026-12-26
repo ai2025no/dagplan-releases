@@ -89,6 +89,7 @@ export async function myLists() {
 }
 export const createList = (name, emoji) => call('/rest/v1/lists', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { name, emoji, owner: currentUser().id } });
 export const joinList = (code, name) => call('/rest/v1/rpc/join_list', { method: 'POST', body: { p_code: code, p_name: name || null } });
+export const removeMember = (id, userId) => call('/rest/v1/list_members?list_id=eq.' + id + '&user_id=eq.' + userId, { method: 'DELETE' });
 export const leaveList = id => call('/rest/v1/list_members?list_id=eq.' + id + '&user_id=eq.' + currentUser().id, { method: 'DELETE' });
 export const deleteList = id => call('/rest/v1/lists?id=eq.' + id, { method: 'DELETE' });
 export const addItem = (listId, title, assignee) => call('/rest/v1/list_items', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { list_id: listId, title, assignee: assignee || null } });

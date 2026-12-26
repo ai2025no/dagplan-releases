@@ -9,7 +9,7 @@ const worked = t => (t.actual > 0 ? t.actual : t.min);
 export function backlog(state, today, maxDays) {
   const t0 = today || todayKey();
   const lim = addDays(t0, -(maxDays || 30));
-  return (state.tasks || []).filter(t => !t.repeat && !t.done && t.date && t.date < t0 && t.date >= lim)
+  return (state.tasks || []).filter(t => !t.repeat && !t.done && !t.missed && t.date && t.date < t0 && t.date >= lim)
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (a.order || 0) - (b.order || 0)));
 }
 

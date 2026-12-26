@@ -18,7 +18,7 @@ export default function InboxList({ state, A, nav, tasks, nextFree, onLongPress,
       <View style={[st.glass, { padding: 22, borderRadius: 22, alignItems: 'center', gap: 6 }]}>
         <Image source={IMG.badge.inboxZero} style={{ width: 84, height: 84 }} resizeMode="contain" />
         <Txt w="b" style={{ fontSize: 15 }}>Innboksen er tom</Txt>
-        <Txt style={{ fontSize: 13, color: C.muted, textAlign: 'center', lineHeight: 19 }}>Ting du vil gjøre en gang, men ikke har bestemt dag for. Skriv «inn» eller «innboks» bak en oppgave, eller velg «Til innboksen» på en oppgave.</Txt>
+        <Txt style={{ fontSize: 13, color: C.muted, textAlign: 'center', lineHeight: 19 }}>Ting du vil gjøre en gang, men ikke har bestemt dag for. Skriv «senere» bak en oppgave, eller velg «Til innboksen» på en oppgave.</Txt>
       </View>
     );
   }

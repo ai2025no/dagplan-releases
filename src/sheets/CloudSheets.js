@@ -147,6 +147,7 @@ export function ListsSheet() {
   }, [visible, cs.user]);
 
   const L = (lists || []).find(l => l.id === open);
+  const [kick, setKick] = useState(null);
   const act = async (fn, optimistic) => { if (optimistic) { LayoutAnimation.configureNext(EASE); setLists(optimistic); } try { await fn(); } catch (e) { say(e.message); } load.current(); };
   const upd = (id, p) => (lists || []).map(l => (l.id !== open ? l : Object.assign({}, l, { items: l.items.map(i => (i.id === id ? Object.assign({}, i, p) : i)) })));
 
@@ -216,6 +217,11 @@ export function ListsSheet() {
             </Press>
           </View>
           <Txt style={{ fontSize: 12, color: C.muted, marginBottom: 6 }}>{(L.list_members || []).length} {(L.list_members || []).length === 1 ? 'person' : 'personer'} · del koden for å invitere</Txt>
+          {Cloud.currentUser() && L.owner === Cloud.currentUser().id && (L.list_members || []).length > 1 ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+              {L.list_members.filter(m => m.user_id !== L.owner).map(m => <Chip key={m.user_id} small icon="x" label={'Fjern ' + (m.name || 'medlem')} onPress={() => { if (kick !== m.user_id) { setKick(m.user_id); say('Trykk en gang til for å fjerne ' + (m.name || 'medlemmet')); return; } setKick(null); act(() => Cloud.removeMember(L.id, m.user_id)); }} />)}
+            </View>
+          ) : null}
           <View style={{ flexDirection: 'row', gap: 8, marginBottom: 6 }}>
             <TextInput value={text} onChangeText={setText} placeholder="Legg til …" placeholderTextColor={C.placeholder} returnKeyType="done" blurOnSubmit={false}
               onSubmitEditing={() => { const v = text.trim(); if (!v) return; setText(''); haptic('light'); act(() => Cloud.addItem(L.id, v)); }}
@@ -349,7 +355,7 @@ export function BookingSheet() {
                     <Txt style={{ fontSize: 12, color: C.muted }}>{new Date(b.start_at).toLocaleString('nb-NO', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{b.contact ? ' · ' + b.contact : ''}</Txt>
                   </View>
                   {b.contact && /@/.test(b.contact) ? <Press onPress={() => Linking.openURL('mailto:' + b.contact)} hitSlop={8}><Icon name="share" size={17} color={C.muted} /></Press> : null}
-                  <Press onPress={() => { Cloud.setBooking(b.id, 'avslått').then(() => { setBookings(x => x.filter(y => y.id !== b.id)); say('Bookingen er avlyst – tiden er ledig igjen'); }).catch(e => say(e.message)); }} hitSlop={8} accessibilityLabel="Avlys">
+                  <Press onPress={() => { Cloud.setBooking(b.id, 'avslått').then(() => { setBookings(x => x.filter(y => y.id !== b.id)); const bt = state.tasks.find(y => y.bookingId === b.id); if (bt) A.deleteTask(bt.id); syncNow(); say('Bookingen er avlyst – tiden er ledig igjen'); }).catch(e => say(e.message)); }} hitSlop={8} accessibilityLabel="Avlys">
                     <Icon name="x" size={17} color={C.muted} />
                   </Press>
                 </View>

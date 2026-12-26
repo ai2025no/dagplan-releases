@@ -1,3 +1,4 @@
+import { dropDemo } from '../logic/model';
 // Holder telefonen i synk med skyen: henter og fletter når appen åpnes, laster opp kort tid etter endringer,
 // publiserer ledige tider til booking-siden og henter inn nye bookinger som oppgaver.
 import { useEffect, useRef, useState } from 'react';
@@ -44,9 +45,9 @@ export function useCloud(state, events, A) {
     setStatus({ busy: true, error: null });
     try {
       const remote = await Cloud.pullState();
-      let local = ref.current.state;
+      let local = dropDemo(ref.current.state);
       let merged = remote && remote.data ? merge(local, remote.data) : local;
-      if (remote && remote.data) {
+      if ((remote && remote.data) || local !== ref.current.state) {
         const marker = Date.now();
         A.cloudApply(merged, marker);
         merged = Object.assign({}, merged, { updatedAt: marker });

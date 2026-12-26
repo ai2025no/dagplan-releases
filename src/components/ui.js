@@ -2,9 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient as SvgLinear, RadialGradient as SvgRadial, Rect, Stop } from 'react-native-svg';
 import { Animated, Easing, Image, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { IMG, GLASS_IC } from '../assets';
+import { IMG, GLASS_IC, glassBg } from '../assets';
 import { Circle } from "react-native-svg";
-import { C, F, solidShadow } from '../theme';
+import { C, F, PEARL, RAD, pearl as pearlAt, solidShadow } from '../theme';
 import Icon from './Icon';
 import { haptic } from '../native/haptics';
 
@@ -24,21 +24,21 @@ export function Press({ style, children, scale = 0.96, ...rest }) {
   );
 }
 
-/** Glansen i glass-knapper: gradient indigo→fiolett med lys kant øverst. Legges som første barn i en knapp med st.ink. */
-export function Sheen({ r = 19 }) {
+/** Glansen i glass-knapper: indigo glass, eller «pearl» (perlemor med indigo skrift). Legges som første barn i en knapp med st.ink / st.pearl. */
+export function Sheen({ r = 19, pearl }) {
   if (!C.glass) return null;
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: r, overflow: 'hidden' }]}>
       <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
         <Defs>
           <SvgLinear id="sheenA" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor="#8E86F2" />
-            <Stop offset="0.55" stopColor="#5F63E6" />
-            <Stop offset="1" stopColor="#6A8FEA" />
+            <Stop offset="0" stopColor={pearl ? pearlAt(0) : '#7564D2'} />
+            <Stop offset="0.5" stopColor={pearl ? pearlAt(1) : '#5C5FD6'} />
+            <Stop offset="1" stopColor={pearl ? pearlAt(2) : '#476CC8'} />
           </SvgLinear>
           <SvgLinear id="sheenB" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.42} />
-            <Stop offset="0.5" stopColor="#FFFFFF" stopOpacity={0.06} />
+            <Stop offset="0" stopColor="#FFFFFF" stopOpacity={pearl ? 0.6 : 0.2} />
+            <Stop offset="0.5" stopColor="#FFFFFF" stopOpacity={pearl ? 0.12 : 0.03} />
             <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
           </SvgLinear>
         </Defs>
@@ -53,11 +53,11 @@ export function Glass({ style, strong, children, ...rest }) {
   return <View {...rest} style={[st.glass, strong && { backgroundColor: C.cardStrong }, style]}>{children}</View>;
 }
 
-export function Chip({ label, icon, onPress, active, style, small, danger, accessibilityLabel }) {
+export function Chip({ label, icon, onPress, onLongPress, active, style, small, danger, accessibilityLabel }) {
   const fg = active ? '#FFFFFF' : danger ? C.imp : C.text;
   return (
-    <Press onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel || label}
-      style={[st.chip, small && { height: 30, paddingHorizontal: 11 }, active && st.ink, style]}>
+    <Press onPress={onPress} onLongPress={onLongPress} hitSlop={small ? 5 : undefined} accessibilityRole="button" accessibilityLabel={accessibilityLabel || label}
+      style={[st.chip, small && { height: 32, paddingHorizontal: 12 }, active && st.ink, style]}>
       {active ? <Sheen r={small ? 15 : 19} /> : null}
       {icon ? <Icon name={icon} size={small ? 13 : 15} color={fg} stroke={2} /> : null}
       {label ? <Txt w="b" style={{ fontSize: small ? 12 : 13, color: fg }}>{label}</Txt> : null}
@@ -82,7 +82,7 @@ export function IconBtn({ name, onPress, label, size = 44, ink, color }) {
   if (!ink && !color && C.glass && GLASS_IC[name]) {
     return (
       <Press onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-        <Image source={GLASS_IC[name]} style={{ width: size * 1.08, height: size * 1.08 }} resizeMode="contain" />
+        <Image source={GLASS_IC[name]} style={{ width: size * 1.04, height: size * 1.04 }} resizeMode="contain" />
       </Press>
     );
   }
@@ -101,7 +101,8 @@ export function Switch({ value, onChange, label }) {
   return (
     <Pressable onPress={() => onChange(!value)} accessibilityRole="switch" accessibilityState={{ checked: !!value }} accessibilityLabel={label}
       style={{ width: 50, height: 30, borderRadius: 15, backgroundColor: value ? C.accent : C.switchOff, justifyContent: 'center' }}>
-      <Animated.View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: C.solid, marginLeft: 3, transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, 20] }) }], ...solidShadow, shadowOpacity: 0.2, elevation: 2 }} />
+      {value ? <Sheen r={15} /> : null}
+      <Animated.View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: C.glass ? '#FFFFFF' : C.solid, marginLeft: 3, transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, 20] }) }], ...solidShadow, shadowOpacity: 0.2, elevation: 2 }} />
     </Pressable>
   );
 }
@@ -147,8 +148,9 @@ export function Segmented({ options, value, onChange, small }) {
 
 /** Fargeprikker å velge mellom. */
 export function Swatches({ colors, value, onChange, size = 34 }) {
+  // Alle på én linje, også på sammenbrettet skjerm
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', maxWidth: colors.length * (size + 18) }}>
       {colors.map(([k, c, label]) => {
         const on = k === value;
         return (
@@ -176,6 +178,13 @@ function shade(hex, k) {
  * Ikon-flis i glass-stil (samme uttrykk som «ferdig»-haken): lys glassflate tonet i fargen,
  * glans øverst til venstre, tynn kant og ikonet i en dyp utgave av fargen.
  */
+/** Ikon foran en rad eller et valg: glassbilde i Glass, strekikon i Klassisk (og der bildet ikke finnes). */
+export function RowIcon({ name, size = 28, color }) {
+  const src = C.glass && GLASS_IC[name];
+  return src ? <Image source={src} style={{ width: size, height: size }} resizeMode="contain" />
+    : <View style={C.glass ? { width: size, alignItems: 'center' } : null}><Icon name={name} size={18} color={color || C.text} stroke={2.1} /></View>;
+}
+
 export function Tile({ icon, color, size = 34, solid, flat, src }) {
   const r = size * 0.32;
   const glass = (src && C.glass) ? src : !solid && !flat && C.glass && GLASS_IC[icon];
@@ -185,6 +194,7 @@ export function Tile({ icon, color, size = 34, solid, flat, src }) {
   if (solid) {
     return (
       <View style={{ width: size, height: size, borderRadius: r, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}>
+        <Sheen r={r} />
         <Icon name={icon} size={size * 0.5} color="#FFFFFF" stroke={2.2} />
       </View>
     );
@@ -260,7 +270,7 @@ export function RangeSlider({ min, max, step = 15, low, high, minGap = 60, onCha
           <View style={{ height: 8, borderRadius: 4, backgroundColor: C.faint }} />
           {w > 0 ? (
             <>
-              <View style={{ position: 'absolute', left: toX(v[0]), width: Math.max(0, toX(v[1]) - toX(v[0])), height: 8, borderRadius: 4, backgroundColor: col }} />
+              <View style={{ position: 'absolute', left: toX(v[0]), width: Math.max(0, toX(v[1]) - toX(v[0])), height: 8, borderRadius: 4, backgroundColor: col, overflow: 'hidden' }}><Sheen r={4} /></View>
               {marks.map((mk, i) => <View key={i} style={{ position: 'absolute', left: toX(mk[0]), width: Math.max(3, toX(mk[1]) - toX(mk[0])), height: 8, borderRadius: 2, backgroundColor: C.cardStrong }} />)}
               {[0, 1].map(i => (
                 <View key={i} style={{ position: 'absolute', left: toX(v[i]) - 14, width: 28, height: 28, borderRadius: 14, backgroundColor: C.solid, borderWidth: 3, borderColor: col, ...solidShadow, shadowOpacity: 0.18, elevation: 3 }} />
@@ -282,8 +292,8 @@ export function Ring({ size = 56, stroke = 6, pct = 0, color = C.accent, track =
   return (
     <View style={{ width: size, height: size }}>
       <Svg width={size} height={size} style={{ transform: [{ rotate: '-90deg' }] }}>
-        {g ? <Defs><SvgLinear id="ringG" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#F4B496" /><Stop offset="0.5" stopColor="#A99BEA" /><Stop offset="1" stopColor="#6F86EC" /></SvgLinear></Defs> : null}
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={g ? (C.dark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.75)') : track} strokeWidth={stroke} fill="none" />
+        {g ? <Defs><SvgLinear id="ringG" x1="1" y1="0.5" x2="0" y2="0.5"><Stop offset="0" stopColor="#F4B496" /><Stop offset="0.5" stopColor="#A99BEA" /><Stop offset="1" stopColor="#6F86EC" /></SvgLinear></Defs> : null}
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={g ? C.groove : track} strokeWidth={stroke} fill="none" />
         <Circle cx={size / 2} cy={size / 2} r={r} stroke={g ? 'url(#ringG)' : color} strokeWidth={stroke} fill="none" strokeLinecap="round"
           strokeDasharray={c + ' ' + c} strokeDashoffset={c * (1 - Math.max(0, Math.min(1, pct)))} />
       </Svg>
@@ -303,8 +313,15 @@ export function Bar({ pct, pct2, color = C.ink, height = 6, track = C.faint }) {
 
 /** Bakgrunn etter tid på døgnet (morgen, dag, kveld) og egen bakgrunn i fokus – myk overgang mellom dem. */
 const DARK_BG = { default: 'night', morning: 'dusk', evening: 'night', focus: 'night', light: 'night', warm: 'dusk', lavender: 'night' };
-export function Background({ name: raw = 'default' }) {
-  const name = C.dark ? (DARK_BG[raw] || raw) : raw;
+export function Background({ name: raw = 'default', drift }) {
+  // Fokus i gang: auroraen puster sakte (én native-drevet transform på ett bilde)
+  const dr = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!drift || !C.glass) { Animated.timing(dr, { toValue: 0, duration: 1200, useNativeDriver: true }).start(); return undefined; }
+    const l = Animated.loop(Animated.sequence([1, 0].map(v => Animated.timing(dr, { toValue: v, duration: 14000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }))));
+    l.start(); return () => l.stop();
+  }, [!!drift]);
+  const name = C.dark && !C.glass ? (DARK_BG[raw] || raw) : raw;
   const [layers, setLayers] = useState([{ name, a: new Animated.Value(1) }]);
   useEffect(() => {
     if (layers[layers.length - 1].name === name) return;
@@ -316,11 +333,17 @@ export function Background({ name: raw = 'default' }) {
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg }]} />
       {layers.map((l, i) => (
-        <Animated.Image key={l.name + i} source={IMG.bg[l.name] || IMG.bg.default} resizeMode="cover" style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', opacity: l.a }]} />
+        <Animated.Image key={l.name + i} source={C.glass ? glassBg(l.name, C.dark)[0] : IMG.bg[l.name] || IMG.bg.default} resizeMode="cover" style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', opacity: l.a }, C.glass && { transform: [{ scale: dr.interpolate({ inputRange: [0, 1], outputRange: [1, 1.14] }) }, { translateY: dr.interpolate({ inputRange: [0, 1], outputRange: [0, -18] }) }] }]} />
       ))}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]} />
     </View>
   );
+}
+
+/** Toner innholdet ut i bakgrunnen bak fanelinja, så ingenting skinner gjennom den. */
+export function BottomFade({ name, height, flat }) {
+  if (!C.glass) return null;
+  return <Image pointerEvents="none" source={IMG.fade} resizeMode="stretch" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, width: '100%', height, tintColor: flat ? C.bg : glassBg(name, C.dark)[1] }} />;
 }
 
 /**
@@ -426,6 +449,7 @@ export function Sheet({ visible, onClose, children, title, onSwipeH, header }) {
       </Animated.View>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'flex-end' }} pointerEvents="box-none">
         <Animated.View {...pan.panHandlers} style={[st.sheet, { paddingBottom: navBar, transform: [{ translateY: y }, { translateX: x }] }]}>
+          {C.glass ? <Image source={glassBg('default', C.dark)[0]} resizeMode="cover" style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', borderTopLeftRadius: RAD.sheet, borderTopRightRadius: RAD.sheet, opacity: C.dark ? 0.55 : 0.5 }]} /> : null}
           <View {...headPan.panHandlers} style={{ paddingBottom: 4 }}>
             <View style={st.grabber} />
             {header || null}
@@ -445,11 +469,27 @@ export function Sheet({ visible, onClose, children, title, onSwipeH, header }) {
   );
 }
 
+/**
+ * To spalter når skjermen er brettet ut. left = plassene (0, 1, 2 …) til barna som skal til venstre; resten havner til høyre.
+ * Smal skjerm: barna tegnes som før, i samme rekkefølge.
+ */
+export function Columns({ wide, left, gap = 14, ratio = 1, children }) {
+  if (!wide) return <>{children}</>;
+  // React gir barna nøkler med plassen i base 36 («.3», «.c», «.e:$id»); lister med egne nøkler («.$id») bruker rekkefølgen
+  const all = React.Children.toArray(children), isL = (c, i) => { const m = /^\.([0-9a-z]+)(?::|$)/.exec(String(c.key)); return left.indexOf(m ? parseInt(m[1], 36) : i) >= 0; };
+  return (
+    <View style={{ alignSelf: 'stretch', flexDirection: 'row', gap: 16, alignItems: 'flex-start' }}>
+      <View style={{ flex: ratio, minWidth: 0, gap, alignItems: 'stretch' }}>{all.filter(isL)}</View>
+      <View style={{ flex: 1, minWidth: 0, gap, alignItems: 'stretch' }}>{all.filter((c, i) => !isL(c, i))}</View>
+    </View>
+  );
+}
+
 export function Row({ icon, label, hint, onPress, color, last }) {
   return (
     <Press onPress={onPress} scale={0.98} accessibilityRole="button" accessibilityLabel={label}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingVertical: 8, paddingHorizontal: 4, borderBottomWidth: last ? 0 : 1, borderBottomColor: C.line }}>
-      <Icon name={icon} size={20} color={color || C.text} />
+      {C.glass && GLASS_IC[icon] ? <Tile icon={icon} size={30} color={color || C.accent} /> : <Icon name={icon} size={20} color={color || C.text} />}
       <View style={{ flex: 1 }}>
         <Txt w="s" numberOfLines={1} style={{ color: color || C.text }}>{label}</Txt>
         {hint ? <Txt numberOfLines={2} style={{ fontSize: 12, color: C.muted, marginTop: 1 }}>{hint}</Txt> : null}
@@ -467,15 +507,17 @@ export function FadeIn({ delay = 0, children, style, from = 14 }) {
 
 /** Felles stiler. Bygges på nytt når tema (lys/mørk) endres – objektet beholdes, så alle importer ser nye verdier. */
 export const st = {};
-export function syncStyles() { Object.assign(st, StyleSheet.create({
-  glass: { backgroundColor: C.card, borderColor: C.cardBorder, borderWidth: 1, borderRadius: 22 },
-  chip: { height: 38, paddingHorizontal: 14, borderRadius: 19, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: C.chip, borderWidth: 1, borderColor: C.cardBorder },
-  chipBg: { backgroundColor: C.chip, borderWidth: 1, borderColor: C.cardBorder },
-  ink: C.glass ? { backgroundColor: '#6266E6', borderColor: 'rgba(255,255,255,0.55)', borderWidth: 1, shadowColor: '#5B5FE0', shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 5 } : { backgroundColor: C.ink, borderColor: C.ink, ...solidShadow },
+export function syncStyles() { const G = C.glass; Object.assign(st, StyleSheet.create({
+  glass: G ? { backgroundColor: C.card, borderColor: C.cardBorder, borderWidth: 1, borderRadius: RAD.card, boxShadow: C.shadow } : { backgroundColor: C.card, borderColor: C.cardBorder, borderWidth: 1, borderRadius: 22 },
+  // Perlemor med indigo skrift: den ene, store handlingen på en skjerm
+  pearl: G ? { backgroundColor: PEARL[1], borderColor: 'rgba(255,255,255,0.9)', borderWidth: 1.5, boxShadow: C.shadowPearl } : { backgroundColor: C.ink },
+  chip: { height: 38, paddingHorizontal: 14, borderRadius: 19, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: C.chip, borderWidth: 1, borderColor: C.cardBorder, ...(G ? { boxShadow: C.shadowRow } : null) },
+  chipBg: { backgroundColor: C.chip, borderWidth: 1, borderColor: C.cardBorder, ...(G ? { boxShadow: C.shadowRow } : null) },
+  ink: G ? { backgroundColor: C.ink, borderColor: 'rgba(255,255,255,0.45)', borderWidth: 1, boxShadow: C.shadowInk } : { backgroundColor: C.ink, borderColor: C.ink, ...solidShadow },
   btn: { height: 38, paddingHorizontal: 15, borderRadius: 19, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   field: { backgroundColor: C.field, borderRadius: 18, borderWidth: 1, borderColor: C.ghost },
   stepBtn: { width: 42, height: 42, borderRadius: 14, backgroundColor: C.ghost, alignItems: 'center', justifyContent: 'center' },
-  sheet: { backgroundColor: C.sheet, borderTopLeftRadius: 30, borderTopRightRadius: 30, paddingHorizontal: 20, paddingTop: 10, maxHeight: '92%', width: '100%', maxWidth: 680, alignSelf: 'center' },
+  sheet: { backgroundColor: C.sheet, borderTopLeftRadius: G ? RAD.sheet : 30, borderTopRightRadius: G ? RAD.sheet : 30, paddingHorizontal: 20, paddingTop: 10, maxHeight: '92%', width: '100%', maxWidth: 680, alignSelf: 'center' },
   grabber: { alignSelf: 'center', width: 44, height: 5, borderRadius: 3, backgroundColor: C.switchOff, marginBottom: 12, marginTop: 2 }
 })); }
 syncStyles();
@@ -520,7 +562,7 @@ export function Scrub({ value, max, onChange, color, step }) {
     <View>
       <View {...pan.panHandlers} onLayout={e => setW(e.nativeEvent.layout.width)} style={{ height: 52, justifyContent: 'center', paddingHorizontal: 0 }} accessibilityRole="adjustable" accessibilityLabel={'Tid ' + durTxt(value)}>
         <View pointerEvents="none" style={{ height: 12, borderRadius: 6, backgroundColor: C.faint, overflow: 'hidden' }}>
-          <View style={{ width: x, height: 12, backgroundColor: color || C.accent }} />
+          <View style={{ width: x, height: 12, borderRadius: C.glass ? 6 : 0, overflow: 'hidden', backgroundColor: color || C.accent }}>{color ? null : <Sheen r={6} />}</View>
         </View>
         {w ? <View pointerEvents="none" style={{ position: 'absolute', left: Math.max(0, Math.min(w - 32, x - 16)), width: 32, height: 32, borderRadius: 16, backgroundColor: C.solid, borderWidth: 4, borderColor: color || C.accent, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 4 }} /> : null}
       </View>

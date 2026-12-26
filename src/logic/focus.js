@@ -62,8 +62,10 @@ export function fSelect(f, task, now, defLen) {
   };
 }
 
+/** Ny lengde på økten. Tiden du alt har brukt, er fortsatt brukt. */
 export function fSetLen(f, m) {
-  return Object.assign({}, f, { running: false, len: m, remain: m * 60, startRemain: m * 60 });
+  const used = Math.max(0, f.len * 60 - f.remain), r = Math.max(60, m * 60 - used);
+  return Object.assign({}, f, { running: false, len: m, remain: r, startRemain: r });
 }
 
 export function fReset(f) {
@@ -106,7 +108,7 @@ export function applyFocusLog(state, r, tid, today) {
   const n = Object.assign({}, state, { focus: r.focus });
   if (sec >= 5 && tid) {
     const min = Math.round(sec / 6) / 10;
-    n.focusLog = (state.focusLog || []).concat([{ date: today, min, taskId: tid, at: Date.now() }]).slice(-500);
+    n.focusLog = (state.focusLog || []).concat([{ id: 'w' + Date.now().toString(36), date: today, min, taskId: tid, at: Date.now() }]).slice(-1500);
     n.tasks = n.tasks.map(x => (x.id === tid ? Object.assign({}, x, { actual: Math.round(((x.actual || 0) + min) * 10) / 10 }) : x));
   }
   return n;
