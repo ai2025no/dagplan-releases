@@ -1,19 +1,21 @@
 {
-  "build": 28,
-  "date": "2026-12-16",
-  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk?v=28",
-  "runtime": "rd8c1bcfa73f4",
+  "build": 29,
+  "date": "2026-12-26",
+  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk?v=29",
+  "runtime": "rce791766e617",
   "ota": false,
   "notes": [
-    "Knapper, chips og «+» i glass med gradient i hele appen",
-    "Fokusringen i glass med gradientbue og glassknott",
-    "Oppgaver og vaner får ikon ut fra teksten",
-    "Trykk på ikonet, så blir det en glass-hake",
-    "Ingen knallrødt: varsler i myk rosa og fersken",
-    "Grafer polert: tydeligere heatmap og smale glass-søyler",
-    "Ukeoversikten i glass",
-    "Ny intro som viser appen slik den faktisk er",
-    "Velg design: Glass (3D) eller Klassisk",
-    "Glass-ikoner på knappene øverst"
+    "Nytt glassdesign på alle skjermer, ark og menyer, også i mørk modus",
+    "Brettet ut brukes hele skjermen: to spalter på Uke, Fokus, Vaner og Innsikt",
+    "Planen følger klokka: det som er igjen legges alltid fra nå",
+    "Ferdige oppgaver ligger der du faktisk gjorde dem",
+    "Kalender for å velge hvilken som helst dato, og klokkeslett med to trykk",
+    "Skriv «10–11:30», «15. januar», «innen fredag» eller «annenhver torsdag»",
+    "Gjentakelser på flere ukedager, annenhver uke og hver måned",
+    "Angre virker overalt, og tar aldri bort noe annet",
+    "Riktig ikon på langt flere oppgaver",
+    "Fokus stopper når oppgaven er ferdig eller slettet, og tiden føres én gang",
+    "Synk mellom telefon og PC: slettet er slettet, og nyeste endring vinner",
+    "PC: lagring rettet, vaner, gjentakelser, angre, hurtigtaster og mobilvisning"
   ]
 }
