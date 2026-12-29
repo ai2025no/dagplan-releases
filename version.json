@@ -1,21 +1,21 @@
 {
-  "build": 31,
+  "build": 32,
   "date": "2026-12-29",
-  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk?v=31",
+  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk?v=32",
   "runtime": "rce791766e617",
   "ota": false,
   "notes": [
-    "Forslag mens du skriver: det du pleier å legge inn, med varighet, prosjekt og ikon. Ett trykk legger det inn",
-    "Trykk på brikkene for å endre varighet, dag, tid, prosjekt og viktig. Er noe opptatt, får du ledige tider",
-    "Rund av dagen: hva ble gjort, hva skjer med resten, og hva er viktigst i morgen. Tre korte steg",
-    "Maler: Ny kunde, Ny nettside, Månedsslutt og dine egne. Skriv «ny kunde Fjordbygg mandag»",
-    "Automatisk sikkerhetskopi på telefonen, og del en kopi med ett trykk",
-    "Vaner flere ganger om dagen: «Tur med Kiara kl 7 og 20» får egen avkrysning og påminnelse for hver",
-    "Sveip mellom fanene, arket vokser ut fra oppgaven, og nye oppgaver flyr til plassen sin",
-    "Forstår dialekt, skrivefeil og tale: «i mårra», «klokka ni», «før kl 18», «siste fredag i måneden»",
-    "Trykk på datoen for kalender og søk. Fanelinja viker når tastaturet er oppe",
-    "PC: forslag med piltaster, telefonkalenderen (valgfritt), maler og flere oppgaver på én gang",
-    "Lettere å lese: større småskrift, tydeligere gjorte rader og bedre plass til stor skrift",
-    "Over 40 feil rettet: planen din overskrives aldri av eksempler, og Angre virker i flere tilfeller"
+    "Skrivefeltet og forslagene ligger over tastaturet",
+    "Hold og dra en oppgave opp på en dato, eller på kalenderen for en dag lenger frem",
+    "Ark kan rulles helt ned, også når skjermen er brettet ut",
+    "Prosjekter som liste, tavle eller tidslinje",
+    "Prosjektet har fått Oversikt, Oppgaver, Plan, Logg og Tid",
+    "Etapper med egne oppgaver og frister",
+    "Planlegg resten legger oppgavene på ledige dager før fristen",
+    "Timebudsjett, og hva som ikke er fakturert",
+    "Velg flere oppgaver og flytt dem samlet",
+    "Del en ferdig status med kunden",
+    "Tilbake fra en oppgave går til prosjektet",
+    "Mange flere forslag mens du skriver"
   ]
 }
