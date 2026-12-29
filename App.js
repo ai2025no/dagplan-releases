@@ -16,9 +16,10 @@ import FocusScreen from './src/screens/FocusScreen';
 import HabitsScreen from './src/screens/HabitsScreen';
 import StatsScreen from './src/screens/StatsScreen';
 import TaskSheet from './src/sheets/TaskSheet';
-import { HabitSheet, ProjectSheet, SettingsSheet } from './src/sheets/OtherSheets';
+import { NewProjectSheet, ProjectSheet } from './src/sheets/ProjectSheets';
+import { HabitSheet, SettingsSheet } from './src/sheets/OtherSheets';
 import { FocusDoneSheet, LogTimeSheet, QuickSheet, UpdateSheet, ViewSheet, WhatsNewSheet } from './src/sheets/QuickSheets';
-import { useKeyboard } from './src/native/keyboard';
+import { rootLayout, useKeyboard } from './src/native/keyboard';
 import { WrapSheet } from './src/sheets/WrapSheet';
 import { MorningSheet, WeekReviewSheet } from './src/sheets/ReviewSheets';
 import { BlocksSheet, MonthReportSheet, TimeLogSheet } from './src/sheets/TimeSheets';
@@ -31,7 +32,7 @@ import { fmtClock as mmssApp } from './src/logic/focus';
 import { CURRENT, checkUpdate, fetchOta } from './src/native/update';
 import { pauseSound, playSfx, playSound, setVolume } from './src/native/sound';
 import { scopeTasks } from './src/logic/week';
-import { ContactSheet, DumpSheet, GotoSheet, PersonSheet, SearchSheet } from './src/sheets/PlusSheets';
+import { ContactSheet, DumpSheet, GotoSheet, MoveToSheet, PersonSheet, SearchSheet } from './src/sheets/PlusSheets';
 import { CleanSheet, NewDaySheet, PauseSheet } from './src/sheets/NewDaySheets';
 import { cancelNudge, hideOngoing, scheduleNudge, showOngoing } from './src/native/notify';
 import { C, applyAccent, applyTheme, paletteOf, projHue } from './src/theme';
@@ -246,17 +247,18 @@ function Shell() {
   if (!state.onboarded) return <View style={{ flex: 1 }}><StatusBar style={C.dark ? 'light' : 'dark'} /><Onboarding /></View>;
   const bgImg = paletteOf(state.settings.palette).img, bgName = (state.settings.bgMode || 'auto') === 'auto' ? bgFor(nav.tab) : state.settings.bgMode;
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1 }} onLayout={e => rootLayout(e.nativeEvent.layout.width, e.nativeEvent.layout.height, insets.bottom)}>
       {bgImg ? <Background name={bgName} drift={nav.tab === 'focus' && state.focus.running} /> : <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.bg }} />}
       <StatusBar style={C.dark ? 'light' : 'dark'} />
-      <Pages screens={SCREENS} />
+      <View style={{ flex: 1 }} importantForAccessibility={nav.sheet ? 'no-hide-descendants' : 'auto'}><Pages screens={SCREENS} /></View>
       {kb ? null : <BottomFade name={bgName} flat={!bgImg} height={Math.max(insets.bottom, 10) + 64 + 40} />}
       {kb ? null : <TabBar />}
-      <Toast />
+      <Toast hidden={!!nav.sheet} />
       <TaskSheet />
       <SettingsSheet />
       <HabitSheet />
       <ProjectSheet />
+      <NewProjectSheet />
       <WrapSheet />
       <QuickSheet />
       <LogTimeSheet />
@@ -271,6 +273,7 @@ function Shell() {
       <NewDaySheet />
       <SearchSheet />
       <GotoSheet />
+      <MoveToSheet />
       <TemplatesSheet />
       <TemplateSheet />
       <SaveTemplateSheet />

@@ -77,6 +77,20 @@ export function GotoSheet() {
   );
 }
 
+/** Flytt én oppgave til hvilken som helst dato (slipp på kalenderen i datoraden, eller «Annen dato»). */
+export function MoveToSheet() {
+  const { state, A } = useStore();
+  const nav = useNav();
+  const on = !!nav.sheet && nav.sheet.kind === 'moveto', t = on ? state.tasks.find(x => x.id === nav.sheet.id) : null;
+  const go = k => { A.moveTask(t.id, k); nav.close(); };
+  return (
+    <Sheet visible={!!t} onClose={nav.close} title={t ? 'Flytt «' + t.title + '»' : ''}>
+      {t ? <MonthPick value={t.date || null} min={todayKey()} dot={k => state.tasks.some(x => x.date === k && !x.repeat)} onPick={go} /> : null}
+      <Btn label="Til innboksen, uten dato" kind="soft" icon="inbox" onPress={() => go(null)} />
+    </Sheet>
+  );
+}
+
 /** Tøm hodet: skriv, lim inn eller si alt på én gang. Appen deler det opp, og du ser over før det legges inn. */
 export function DumpSheet() {
   const { A, say } = useStore();

@@ -1,3 +1,4 @@
+import { duplicateProject, planRest } from './logic/projects';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -634,6 +635,33 @@ export function StoreProvider({ children }) {
         snap();
         set(s => { const P = Object.assign({}, s.projects); P[n] = Object.assign({}, P[from] || {}, P[n] || {}); delete P[from]; return Object.assign({}, s, { projects: P, tasks: s.tasks.map(t => (t.project === from ? Object.assign({}, t, { project: n }) : t)) }); });
         say('Heter nå ' + n, true); return n;
+      },
+      /** Nytt prosjekt med det du fyller ut. Finnes navnet, åpnes det som ligger der. */
+      newProject(name, meta) {
+        const n = projName(stateRef.current, (name || '').trim().replace(/^#/, '')); if (!n) return null;
+        if ((stateRef.current.projects || {})[n] || stateRef.current.tasks.some(t => t.project === n)) { say(n + ' finnes fra før'); return n; }
+        snap(); api.setProject(n, Object.assign({ created: todayKey(), status: 'aktiv' }, meta)); haptic('success'); say('Nytt prosjekt: ' + n, true); return n;
+      },
+      duplicateProject(name) { const r = duplicateProject(stateRef.current, name); snap(); set(() => r.state); haptic('success'); say('Laget ' + r.name, true); return r.name; },
+      /** keep: oppgavene blir liggende uten prosjekt. */
+      deleteProject(name, keep) {
+        snap(); if (!keep) api._release(stateRef.current.tasks.filter(t => t.project === name).map(t => t.id));
+        set(s => { const P = Object.assign({}, s.projects); delete P[name]; return Object.assign({}, s, { projects: P, tasks: keep ? s.tasks.map(t => (t.project === name ? Object.assign({}, t, { project: '', stage: null }) : t)) : s.tasks.filter(t => t.project !== name) }); });
+        haptic('medium'); say('Slettet ' + name, true);
+      },
+      // Etapper: [{ id, name, due, done }] på prosjektet, og `stage` på oppgaven
+      addStage(name, title, due) { const n = (title || '').trim(); if (!n) return null; const id = uid(); snap(); api.setProject(name, { stages: (((stateRef.current.projects || {})[name] || {}).stages || []).concat([{ id, name: n, due: due || null, done: false }]) }); haptic('light'); return id; },
+      addStages(name, list) { snap(); api.setProject(name, { stages: (((stateRef.current.projects || {})[name] || {}).stages || []).concat(list.map((n, i) => ({ id: uid() + i, name: n, due: null, done: false }))) }); haptic('success'); say(list.length + ' etapper lagt inn', true); },
+      patchStage(name, id, p) { snap(); api.setProject(name, { stages: (((stateRef.current.projects || {})[name] || {}).stages || []).map(s => (s.id === id ? Object.assign({}, s, p) : s)) }); },
+      moveStage(name, id, d) { const l = (((stateRef.current.projects || {})[name] || {}).stages || []).slice(), i = l.findIndex(s => s.id === id), j = i + d; if (i < 0 || j < 0 || j >= l.length) return; snap(); const x = l[i]; l[i] = l[j]; l[j] = x; api.setProject(name, { stages: l }); haptic('select'); },
+      deleteStage(name, id) { snap(); const s0 = (((stateRef.current.projects || {})[name] || {}).stages || []); api.setProject(name, { stages: s0.filter(s => s.id !== id) }); mapTasks(t => (t.project === name && t.stage === id ? Object.assign({}, t, { stage: null }) : t)); say('Etappen er fjernet, oppgavene er beholdt', true); },
+      logProject(name, text) { const x = (text || '').trim(); if (!x) return; snap(); api.setProject(name, { log: [{ id: uid(), date: todayKey(), at: Date.now(), text: x }].concat(((stateRef.current.projects || {})[name] || {}).log || []).slice(0, 200) }); haptic('light'); },
+      deleteLog(name, id) { snap(); api.setProject(name, { log: (((stateRef.current.projects || {})[name] || {}).log || []).filter(l => l.id !== id) }); say('Notatet er slettet', true); },
+      billProject(name) { snap(); api.setProject(name, { billedTo: todayKey() }); haptic('success'); say('Fakturert til og med i dag', true); },
+      planProject(name) {
+        const r = planRest(stateRef.current, name, opts());
+        if (!r.moved) { say(r.left ? 'Fant ikke ledig tid før fristen' : 'Alt har en dag allerede'); return; }
+        snap(); set(() => r.state); haptic('success'); say(r.moved + ' lagt ut' + (r.first === r.last ? ' ' + dayLbl(r.first) : ', ferdig ' + dayLbl(r.last)) + (r.left ? ' · ' + r.left + ' fikk ikke plass' : ''), true);
       },
       setProjectStatus(name, status) { snap(); api.setProject(name, { status }); say(name + ({ aktiv: ' er aktivt', pause: ' er på pause', ide: ' er en idé', ferdig: ' er ferdig' }[status] || ''), true); haptic('select'); },
       // ---- Folk og oppfølging ----

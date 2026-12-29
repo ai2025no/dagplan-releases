@@ -37,6 +37,9 @@ function DayIn({ dir, children, onLayout }) {
   return <Animated.View onLayout={onLayout} style={{ opacity: a, transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }] }}>{children}</Animated.View>;
 }
 
+/** Hva som skjer når du slipper her. */
+const zoneText = (z, key, today) => (!z ? '' : z === 'pick' ? 'Slipp for å velge dato' : z === 'del' ? 'Slipp for å slette' : z === 'inbox' ? 'Til innboksen' : 'Til ' + dateLabel(z.slice(0, 2) === 'd:' ? z.slice(2) : z === 'next' ? addDays(key, 1) : addDays(key, -1)));
+
 export default function DayScreen() {
   const { state, A, events, say } = useStore();
   const nav = useNav();
@@ -84,6 +87,9 @@ export default function DayScreen() {
   const zoneTop = useRef(99999);
   const zoneRef = useRef(null);
   const [drag, setDrag] = useState(null);
+  // Datoraden er også et sted å slippe: hvor hver dag ligger, og hvor langt raden er rullet
+  const stripRef = useRef(null), stripL = useRef({}), stripX = useRef(0), stripBox = useRef({ x: 0, y: 0, w: 0, h: 0, cw: 0 });
+  const ghost = useRef(new Animated.ValueXY({ x: 0, y: -300 })).current;
   const stRef = useRef(state); stRef.current = state;
 
   const dragApi = {
@@ -92,6 +98,8 @@ export default function DayScreen() {
       const wasSmart = !!P.D.smart;
       A.materialize(key);
       measureList();
+      if (stripRef.current && stripRef.current.measureInWindow) stripRef.current.measureInWindow((x, y, w, h) => { Object.assign(stripBox.current, { x, y, w, h }); });
+      ghost.setValue({ x: 0, y: -300 });
       dragRef.current = { id, startY: L.y, natY: L.y, h: L.h, scroll0: scrollY.current, dy: 0, zone: null, moved: false, wasSmart };
       dragY.setValue(0);
       zoneTop.current = 99999;
@@ -106,9 +114,12 @@ export default function DayScreen() {
       d.px = px; d.py = py;
       startAuto();
       const W = Dimensions.get('window').width;
-      const zone = py > zoneTop.current ? ['prev', 'next', 'inbox', 'del'][Math.max(0, Math.min(3, Math.floor((px / W) * 4)))] : null;
+      const W0 = (stripBox.current.x || 0) + (stripBox.current.w || 400); ghost.setValue({ x: Math.max(116, Math.min(W0 - 116, px)), y: py });
+      const B = stripBox.current, onStrip = B.h > 0 && py > B.y - 6 && py < B.y + B.h + 4;
+      const over = onStrip ? Object.keys(stripL.current).find(k => { const L = stripL.current[k], x = px - B.x + stripX.current; return x >= L.x - 4 && x <= L.x + L.w + 4; }) : null;
+      const zone = over && over !== key ? (over === 'pick' ? 'pick' : 'd:' + over) : onStrip ? null : py > zoneTop.current ? ['prev', 'next', 'inbox', 'del'][Math.max(0, Math.min(3, Math.floor((px / W) * 4)))] : null;
       if (zone !== d.zone) { d.zone = zone; setDrag({ id: d.id, zone }); if (zone) haptic('select'); }
-      if (zone) return;
+      if (zone || onStrip) return;
       const center = d.startY + dy + sc + d.h / 2;
       const ids = visibleOrder(stRef.current, key, { events });
       const others = ids.filter(x => x !== d.id && layouts.current[x]);
@@ -123,7 +134,9 @@ export default function DayScreen() {
       setDrag(null);
       Animated.spring(dragY, { toValue: 0, useNativeDriver: true, damping: 18, stiffness: 220 }).start();
       if (!d) return;
-      if (d.zone === 'del') A.deleteTask(d.id);
+      if (d.zone && d.zone.slice(0, 2) === 'd:') { LayoutAnimation.configureNext(EASE); A.moveTask(d.id, d.zone.slice(2)); haptic('success'); }
+      else if (d.zone === 'pick') nav.open('moveto', d.id);
+      else if (d.zone === 'del') A.deleteTask(d.id);
       else if (d.zone === 'inbox') A.moveTask(d.id, null);
       else if (d.zone === 'next') A.moveTask(d.id, key === today ? tomorrow : addDays(key, 1));
       else if (d.zone === 'prev') A.moveTask(d.id, addDays(key, -1));
@@ -145,7 +158,15 @@ export default function DayScreen() {
   function startAuto() {
     if (autoT.current) return;
     autoT.current = setInterval(() => {
-      const d = dragRef.current; if (!d || d.py == null || d.zone) return;
+      const d = dragRef.current; if (!d || d.py == null) return;
+      // Hold ved kanten av datoraden, så ruller den videre til senere dager
+      const R = stripBox.current;
+      if (R.h > 0 && d.py > R.y - 6 && d.py < R.y + R.h + 4) {
+        const v = d.px > R.x + R.w - 44 ? 7 : d.px < R.x + 44 ? -7 : 0, nx = Math.max(0, Math.min(Math.max(0, R.cw - R.w), stripX.current + v));
+        if (v && nx !== stripX.current && stripRef.current) { stripX.current = nx; stripRef.current.scrollTo({ x: nx, animated: false }); apiRef.current.move(d.dy, d.px, d.py); }
+        return;
+      }
+      if (d.zone) return;
       const B = listBox.current, EDGE = 110;
       const bottom = Math.min(B.bottom, zoneTop.current - 6);
       let v = 0;
@@ -216,8 +237,10 @@ export default function DayScreen() {
 
   const over = P.free < 0;
   // Ligger dagen utenfor de nærmeste, viser stripa uka den ligger i
-  const near = key >= addDays(today, -1) && key <= addDays(today, 6);
-  const strip = []; for (let i = -1; i < 7; i++) strip.push(near ? addDays(today, i) : addDays(weekStart(key), i + 1)); if (!near) strip.pop();
+  const near = key >= addDays(today, -1) && key <= addDays(today, 13);
+  const strip = []; for (let i = -1; i < (near ? 14 : 6); i++) strip.push(near ? addDays(today, i) : addDays(weekStart(key), i + 1));
+  // Valgt dag skal synes i raden
+  useEffect(() => { const L = stripL.current[key], W = stripBox.current.w; if (L && W && stripRef.current && (L.x < stripX.current || L.x + L.w > stripX.current + W - 30)) stripRef.current.scrollTo({ x: Math.max(0, L.x - W / 2), animated: true }); }, [key]);
   const dayHasTasks = k => state.tasks.some(t => t.date === k && !t.repeat);
   const smart = P.D.smart;
   const plan = () => {
@@ -318,7 +341,7 @@ export default function DayScreen() {
     ? state.tasks.filter(t => !t.date && !t.repeat && !t.done && !t.someday && !t.waiting && t.min <= P.free).sort(byNeed).slice(0, 3)
     : [];
   const fl = followUps(state).filter(x => x.type === 'person' && x.late != null && x.late >= 0), followN = fl.length ? fl : null;
-  const kb = useKeyboard(), bottomPad = kb ? 6 : Math.max(insets.bottom, 10) + TAB_H + 16;
+  const kb = useKeyboard(), bottomPad = kb ? kb + 6 : Math.max(insets.bottom, 10) + TAB_H + 16;
   const slim = density === 'compact';
 
   const main = (
@@ -328,7 +351,7 @@ export default function DayScreen() {
           <Press scale={0.99} onPress={titleTap} accessibilityRole="header" accessibilityLabel={dayTitle(key) + ', ' + dateLabel(key)} accessibilityHint="Trykk for kalender og søk, dobbelttrykk for ren visning" style={{ flex: 1 }}>
             <FadeIn key={key} from={8}>
               <Label numberOfLines={C.glass ? 1 : undefined} style={C.glass && !clean ? { marginRight: -220 } : null}>{dateLabel(key)}{holiday(key) ? ' · ' + holiday(key) : ''}</Label>
-              <Txt w="x" style={{ fontSize: clean ? 36 : C.glass ? 34 : 30, letterSpacing: C.glass ? -1.2 : -1, marginTop: 3 }}>{dayTitle(key)}</Txt>
+              <Txt w="x" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ fontSize: clean ? 36 : C.glass ? 34 : 30, letterSpacing: C.glass ? -1.2 : -1, marginTop: 3 }}>{dayTitle(key)}</Txt>
               {clean ? <Txt style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{P.placed.length ? (P.placed.length - P.doneN) + ' igjen · ferdig ' + clock(P.end) + (over && !P.rest ? ' · ' + fmtDur(-P.free) + ' mer enn du rekker' : '') : 'Ingenting planlagt'}</Txt> : null}
             </FadeIn>
           </Press>
@@ -354,13 +377,14 @@ export default function DayScreen() {
             <IconBtn name="settings" label="Innstillinger" onPress={() => nav.open('settings')} />
           </View>}
         </View>
-        {clean ? null : <ScrollView {...guardSwipe} horizontal showsHorizontalScrollIndicator={false} style={C.glass ? { marginHorizontal: -20, marginVertical: -12 } : null} contentContainerStyle={C.glass ? { gap: 7, flexGrow: 1, paddingHorizontal: 20, paddingVertical: 12 } : { gap: 6 }}>
+        {clean ? null : <ScrollView ref={stripRef} {...guardSwipe} horizontal showsHorizontalScrollIndicator={false} scrollEventThrottle={16} onScroll={e => { stripX.current = e.nativeEvent.contentOffset.x; }}
+          onLayout={e => { stripBox.current.w = e.nativeEvent.layout.width; }} onContentSizeChange={w => { stripBox.current.cw = w; }} style={C.glass ? { marginHorizontal: -20, marginVertical: -12 } : null} contentContainerStyle={C.glass ? { gap: 7, flexGrow: 1, paddingHorizontal: 20, paddingVertical: 12 } : { gap: 6 }}>
           {!near ? <Press onPress={() => { haptic('select'); nav.setDate(today); }} accessibilityLabel="Tilbake til i dag" style={[st.chipBg, { height: C.glass ? 56 : 50, paddingHorizontal: 12, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }]}><Icon name="chevL" size={14} color={C.accent} /><Txt w="b" style={{ fontSize: 11.5, color: C.accentText }}>I dag</Txt></Press> : null}
           {strip.map(k => {
-            const on = k === key, d = fromKey(k);
+            const over = !!drag && drag.zone === 'd:' + k, on = k === key || over, d = fromKey(k);
             return (
-              <Press key={k} onPress={() => { haptic('select'); setOpen(null); nav.setDate(k); }} onLongPress={() => { haptic('medium'); nav.open('clean', k); }} delayLongPress={350} accessibilityLabel={dateLabel(k)}
-                style={[{ width: 42, height: 50, borderRadius: 15, alignItems: 'center', justifyContent: 'center', gap: 1 }, C.glass && { width: undefined, minWidth: 44, flexGrow: 1, height: undefined, minHeight: 58, paddingVertical: 4, borderRadius: 19, gap: 2 }, on ? st.ink : C.glass ? null : st.chipBg]}>
+              <Press key={k} onLayout={e => { stripL.current[k] = { x: e.nativeEvent.layout.x, w: e.nativeEvent.layout.width }; }} onPress={() => { haptic('select'); setOpen(null); nav.setDate(k); }} onLongPress={() => { haptic('medium'); nav.open('clean', k); }} delayLongPress={350} accessibilityLabel={dateLabel(k)}
+                style={[{ width: 42, height: 50, borderRadius: 15, alignItems: 'center', justifyContent: 'center', gap: 1 }, C.glass && { width: undefined, minWidth: 44, flexGrow: 1, height: undefined, minHeight: 58, paddingVertical: 4, borderRadius: 19, gap: 2 }, on ? st.ink : drag ? { backgroundColor: C.chip, borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.gap } : C.glass ? null : st.chipBg, over && { transform: [{ scale: 1.14 }] }, drag && k === key && { opacity: 0.45 }]}>
                 {on ? <Sheen r={C.glass ? 18 : 15} /> : null}
                 <Txt w="b" numberOfLines={C.glass ? 1 : undefined} maxFontSizeMultiplier={C.glass ? 1.08 : undefined} style={{ fontSize: C.glass ? 11 : 10, letterSpacing: C.glass ? 0.3 : 0, color: on ? (C.glass ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.75)') : C.glass && k === today ? C.accentText : C.muted }}>{k === today ? 'I DAG' : LET[monIdx(k)]}</Txt>
                 <Txt w="x" style={{ fontSize: C.glass ? 17 : 16, color: on ? '#FFFFFF' : C.glass && k < today ? C.muted : C.text, fontVariant: C.glass ? ['tabular-nums'] : undefined }}>{d.getDate()}</Txt>
@@ -368,7 +392,7 @@ export default function DayScreen() {
               </Press>
             );
           })}
-          <Press onPress={() => { haptic('light'); nav.open('goto'); }} accessibilityLabel="Velg en annen dag" style={[st.chipBg, { width: 44, height: C.glass ? 56 : 50, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }]}><Icon name="cal" size={18} color={C.muted} /></Press>
+          <Press onLayout={e => { stripL.current.pick = { x: e.nativeEvent.layout.x, w: e.nativeEvent.layout.width }; }} onPress={() => { haptic('light'); nav.open('goto'); }} accessibilityLabel="Velg en annen dag" style={[st.chipBg, drag && drag.zone === 'pick' && { transform: [{ scale: 1.14 }], borderColor: C.accent, borderWidth: 2 }, { width: 44, height: C.glass ? 56 : 50, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }]}><Icon name="cal" size={18} color={C.muted} /></Press>
         </ScrollView>}
         {P.allDay.length && !clean ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Icon name="cal" size={13} color={C.accent} /><Txt w="b" numberOfLines={1} style={{ flex: 1, fontSize: 13 }}>{P.allDay.map(x => x.title).join(' · ')}</Txt></View> : null}
         {P.placed.length && !clean ? (
@@ -588,7 +612,7 @@ export default function DayScreen() {
         {P.placed.length && !S.hintsSeen ? (
           <View style={[st.chipBg, { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8, paddingLeft: 12, paddingRight: 4, height: 32, borderRadius: 16 }, C.glass && { height: undefined, minHeight: 32, paddingVertical: 4, maxWidth: '100%' }]}>
             <Icon name="spark" size={12} color={C.accent} stroke={2.4} />
-            <Txt style={{ flexShrink: 1, fontSize: 11.5, color: C.muted }}>Sveip høyre: gjort · venstre: i morgen · hold: flytt</Txt>
+            <Txt style={{ flexShrink: 1, fontSize: 11.5, color: C.muted }}>Sveip høyre: gjort · venstre: i morgen · hold og dra: flytt, også opp til en dato</Txt>
             <Press onPress={() => A.setSetting('hintsSeen', true)} hitSlop={8} accessibilityLabel="Skjul tips" style={{ width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' }}><Icon name="x" size={12} color={C.muted} stroke={2.4} /></Press>
           </View>
         ) : null}
@@ -614,6 +638,14 @@ export default function DayScreen() {
           onSubmit={(txt, over, from) => { LayoutAnimation.configureNext(EASE); const id = A.addFromText(txt, { date: key, over }); if (id && from) flyTo(id, from); }}
           onMic={() => say('Trykk mikrofonen på tastaturet og si f.eks. «Ring Per i morgen klokka 14, et kvarter»')} />
       )}
+      {drag ? (
+        <Animated.View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, zIndex: 30, opacity: drag.zone ? 1 : 0, transform: [{ translateX: Animated.add(ghost.x, -110) }, { translateY: Animated.add(ghost.y, drag.zone && (drag.zone === 'pick' || drag.zone[1] === ':') ? 34 : -84) }] }}>
+          <View style={[st.glass, { width: 220, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 16, backgroundColor: C.sheet }]}>
+            <Txt w="b" numberOfLines={1} style={{ fontSize: 14 }}>{(state.tasks.find(t => t.id === drag.id) || {}).title}</Txt>
+            <Txt numberOfLines={1} style={{ fontSize: 12, color: C.accentText }}>{zoneText(drag.zone, key, today)}</Txt>
+          </View>
+        </Animated.View>
+      ) : null}
       <Fly fly={fly} origin={origin.current} onDone={() => setFly(null)} />
     </View>
   );

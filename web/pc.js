@@ -10,6 +10,7 @@ import { merge, rebase, stamp } from '../src/logic/merge';
 import { projHue } from '../src/theme';
 import { estimateFor } from '../src/logic/learn';
 import { suggestSetup } from './pc-suggest';
+import { planRest } from '../src/logic/projects';
 import { parseMany } from '../src/logic/capture';
 import { backlog, pausePlan, scopeTasks, spreadTasks, unpausePlan } from '../src/logic/week';
 import { makeDigest } from '../src/logic/digest';
@@ -545,7 +546,8 @@ app.addEventListener('click', async e => {
     else if (a === 'stgo') { const m = modal, ids = templateSource(S, m.name).map(t => t.id).filter(x => !m.drop.includes(x)); if (!m.tname.trim() || !ids.length) { $('#stName').focus(); return; } modal = { k: 'project', name: m.name }; undoable(s => putTemplate(s, templateFrom(s, ids, m.tname)), 'Mal lagret: ' + m.tname.trim()); }
     else if (a === 'slot') { const k = b.dataset.k, k0 = day; change(s => Object.assign({}, s, { habits: s.habits.map(h => (h.id !== id ? h : setSlot(h, k0, k, !(habitSlots(h, k0).find(x => x.id === k) || {}).done))) })); }
     else if (a === 'calshare') { const m = b.dataset.r; change(s => setCalShare(s, m)); }
-    else if (a === 'spreadproj') spread(S.tasks.filter(t => t.project === id && !t.date && !t.done && !t.repeat).map(t => t.id), addDays(todayKey(), 1));
+    else if (a === 'stagedone' || a === 'stagedel') { const k = b.dataset.k2, P = (S.projects || {})[id] || {}; if (a === 'stagedel') change(s => Object.assign({}, s, { projects: Object.assign({}, s.projects, { [id]: Object.assign({}, P, { stages: P.stages.filter(x => x.id !== k) }) }), tasks: s.tasks.map(t => (t.stage === k ? Object.assign({}, t, { stage: null }) : t)) })); else setProject(id, { stages: P.stages.map(x => (x.id === k ? Object.assign({}, x, { done: !x.done }) : x)) }); }
+    else if (a === 'spreadproj') { const x = planRest(S, id, cal()); if (x.moved) undoable(() => x.state, plural(x.moved, 'oppgave', 'oppgaver') + ' lagt ut' + (x.left ? ' · ' + x.left + ' fikk ikke plass' : '')); else toast('Fant ikke ledig tid før fristen'); }
     else if (a === 'search' || a === 'help' || a === 'settings') openModal({ k: a });
     else if (a === 'hit') runHit(+b.dataset.i);
     else if (a === 'setseg') setSetting(id, b.dataset.r);
@@ -604,6 +606,9 @@ app.addEventListener('change', e => {
   if (c === 'set') setSetting(id, e.target.checked);
   else if (c === 'local') { setLocal({ [id]: e.target.checked }); if (e.target.checked) askNotify(); render(); }
   else if (c === 'tplstart') { if (v) { modal.start = v < todayKey() ? todayKey() : v; render(); } }
+  else if (c === 'pmeta') setProject(id, { [e.target.dataset.k2]: v });
+  else if (c === 'stage') change(s => Object.assign({}, s, { tasks: s.tasks.map(t => (t.id === id ? Object.assign({}, t, { stage: v || null }) : t)) }));
+  else if (c === 'stagedue') setProject(id, { stages: (((S.projects || {})[id] || {}).stages || []).map(x => (x.id === e.target.dataset.k2 ? Object.assign({}, x, { due: v || null }) : x)) });
   else if (c === 'deadline') setProject(id, { deadline: v || null });
   else if (c === 'time' && v) { const m = +v.slice(0, 2) * 60 + +v.slice(3, 5), s = S.settings; if (id === 'start' ? m > s.end - 60 : m < s.start + 60) { toast('Arbeidsdagen må være minst en time'); painted.sModal = null; render(); } else setSetting(id, m); }
 });
@@ -636,6 +641,7 @@ app.addEventListener('keydown', async e => {
   else if (e.target.id === 'tplProj') insertTpl();
   else if (e.target.id === 'stName') $('[data-a="stgo"]').click();
   else if (e.target.id === 'newProj') $('[data-a="newproj"]').click();
+  else if (e.target.id === 'pStage' || e.target.id === 'pLog') { const v = e.target.value.trim(), n = e.target.dataset.id, P = (S.projects || {})[n] || {}, sid = e.target.id; if (!v) return; e.target.value = ''; setProject(n, sid === 'pStage' ? { stages: (P.stages || []).concat([{ id: uid(), name: v, due: null, done: false }]) } : { log: [{ id: uid(), date: todayKey(), at: Date.now(), text: v }].concat(P.log || []).slice(0, 200) }); const f = document.getElementById(sid); if (f) f.focus(); }
   else if (e.target.id === 'pAdd') { const v = e.target.value; e.target.value = ''; addText(v, null, e.target.dataset.id); }
   else if (e.target.id === 'email') $('[data-a="send"]').click();
   else if (e.target.id === 'code') $('[data-a="verify"]').click();

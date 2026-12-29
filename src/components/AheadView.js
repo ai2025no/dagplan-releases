@@ -9,7 +9,7 @@ import { actImage } from '../assets';
 import { addDays, cap, clock, dateLabel, diffDays, fmtDur, holiday, todayKey } from '../logic/dates';
 import { haptic } from '../native/haptics';
 
-const when = n => (n === 0 ? 'i dag' : n === 1 ? 'i morgen' : n < 14 ? 'om ' + n + ' dager' : n < 60 ? 'om ' + Math.round(n / 7) + ' uker' : 'om ' + Math.round(n / 30) + ' måneder');
+const when = n => (n === -1 ? 'i går' : n < -60 ? 'for ' + Math.round(-n / 30) + ' måneder siden' : n < 0 ? 'for ' + -n + ' dager siden' : n === 0 ? 'i dag' : n === 1 ? 'i morgen' : n < 14 ? 'om ' + n + ' dager' : n < 60 ? 'om ' + Math.round(n / 7) + ' uker' : 'om ' + Math.round(n / 30) + ' måneder');
 
 /** Fremover: måneden og alt som ligger lenger frem – oppgaver, avtaler, bursdager og frister. */
 export default function AheadView({ state, events, nav, wide }) {

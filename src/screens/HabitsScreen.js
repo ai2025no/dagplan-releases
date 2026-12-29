@@ -130,7 +130,7 @@ export default function HabitsScreen() {
   const doneN = today.filter(h => habitDone(h, t)).length;
   const streaks = state.habits.map(h => habitStreak(h));
   const best = Math.max(0, ...streaks);
-  const kb = useKeyboard(), bottomPad = kb ? 6 : Math.max(insets.bottom, 10) + TAB_H + 16;
+  const kb = useKeyboard(), bottomPad = kb ? kb + 6 : Math.max(insets.bottom, 10) + TAB_H + 16;
   const anim = fn => { LayoutAnimation.configureNext(EASE); fn(); };
   const mood = (state.mood || {})[t] || 0;
   const isOff = state.habits.length > 0 && state.habits.every(h => (h.off || []).indexOf(t) >= 0);

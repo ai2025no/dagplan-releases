@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as RN from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient as SvgLinear, RadialGradient as SvgRadial, Rect, Stop } from 'react-native-svg';
-import { Animated, Easing, Image, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Easing, Image, PanResponder, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { IMG, GLASS_IC, glassBg } from '../assets';
 import { Circle } from "react-native-svg";
 import { C, F, PEARL, RAD, WG, pearl as pearlAt, solidShadow } from '../theme';
 import Icon from './Icon';
+import { useKeyboard } from '../native/keyboard';
 import { haptic } from '../native/haptics';
 import { T, measureNode, ms, openFrom, still, takeFrom, useStill } from '../native/motion';
 
@@ -148,7 +150,7 @@ export function Stepper({ value, onMinus, onPlus, sub, big, labels, compact }) {
 }
 
 /** Segmentert valg – én pille som glir mellom valgene. */
-export function Segmented({ options, value, onChange, small }) {
+export function Segmented({ options, value, onChange, small, none }) {
   const [w, setW] = useState(0);
   const idx = Math.max(0, options.findIndex(o => o[0] === value));
   const a = useRef(new Animated.Value(idx)).current;
@@ -157,7 +159,7 @@ export function Segmented({ options, value, onChange, small }) {
   const h = small ? 34 : 40;
   return (
     <View onLayout={e => setW(e.nativeEvent.layout.width - 8)} style={{ flexDirection: 'row', padding: 4, borderRadius: h / 2 + 4, backgroundColor: C.ghost }}>
-      {w > 0 ? <Animated.View style={{ position: 'absolute', top: 4, left: 4, height: h, width: tw, borderRadius: h / 2, backgroundColor: C.glass && C.dark ? 'rgba(164,158,248,0.30)' : C.solid, ...(C.glass ? { boxShadow: C.shadowRow } : { ...solidShadow, shadowOpacity: 0.12, elevation: 2 }), transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [0, tw] }) }] }} /> : null}
+      {w > 0 && !none ? <Animated.View style={{ position: 'absolute', top: 4, left: 4, height: h, width: tw, borderRadius: h / 2, backgroundColor: C.glass && C.dark ? 'rgba(164,158,248,0.30)' : C.solid, ...(C.glass ? { boxShadow: C.shadowRow } : { ...solidShadow, shadowOpacity: 0.12, elevation: 2 }), transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [0, tw] }) }] }} /> : null}
       {options.map(([k, l, ic]) => {
         const on = k === value;
         return (
@@ -387,8 +389,22 @@ export function rememberInsets(i) { if (i && i.bottom > LAST_INSETS.bottom) LAST
 /** Luft til høyre for teksten rett under tittelen når arket har bilde. */
 export const artPad = () => (C.glass ? { paddingRight: 86 } : null);
 /** `grow`: id-en til det arket viser. Er raden det ble åpnet fra målt (openFrom), vokser arket ut fra den og tilbake igjen. */
+/**
+ * Et lag over hele appen, i samme vindu. (Android gir Modal et eget vindu med egne mål og eget tastatur, og da stemmer verken
+ * høyden, bakgrunnen eller rullingen når telefonen brettes eller tastaturet kommer.) Tilbake-knappen lukker laget.
+ */
+export function Overlay({ children, onBack, onH }) {
+  const back = useRef(onBack); back.current = onBack;
+  useEffect(() => {
+    if (!RN.BackHandler || !RN.BackHandler.addEventListener) return undefined;
+    const h = RN.BackHandler.addEventListener('hardwareBackPress', () => { if (back.current) back.current(); return true; });
+    return () => h && h.remove && h.remove();
+  }, []);
+  return <View pointerEvents="box-none" accessibilityViewIsModal onLayout={e => onH && onH(e.nativeEvent.layout.height)} style={[StyleSheet.absoluteFill, { zIndex: 100, elevation: 60 }]}>{children}</View>;
+}
+
 /** art = lite bilde til høyre på tittellinja (Glass). Klassisk viser det midtstilt over tittelen, som før. */
-export function Sheet({ visible, onClose, children: kids, title: head, onSwipeH, header: top, grow, art: pic, artSize = 104 }) {
+export function Sheet({ visible, onClose, children: kids, title: head, onSwipeH, header: top, grow, art: pic, artSize = 104, full, scrollKey }) {
   // Innholdet beholdes mens arket lukkes, ellers klapper det sammen til en tom stripe
   const last = useRef({}); if (visible) last.current = { kids, head, top, grow, pic };
   const { kids: children, head: title, top: header, pic: art } = last.current;
@@ -397,6 +413,20 @@ export function Sheet({ visible, onClose, children: kids, title: head, onSwipeH,
   const y = useRef(new Animated.Value(800)).current;
   const x = useRef(new Animated.Value(0)).current;
   const [show, setShow] = useState(visible);
+  const kb = useKeyboard(), [boxH, setBoxH] = useState(0);
+  // Feltet du skriver i skal alltid ligge over tastaturet
+  useEffect(() => {
+    if (!kb || !visible) return undefined;
+    const tm = setTimeout(() => {
+      let f = null; try { f = TextInput.State.currentlyFocusedInput(); } catch (e) { f = null; }
+      if (!f || !f.measureInWindow || !boxH) return;
+      f.measureInWindow((fx, fy, fw, fh) => {
+        const over = fy + Math.min(fh || 0, 130) + 18 - (boxH - kb);
+        if (over > 0) { g.sy = Math.min(g.max, g.sy + over); scrollTo(g.sy, true); if (g.sy > 2) setOn(true); }
+      });
+    }, 140);
+    return () => clearTimeout(tm);
+  }, [kb, visible]);
   const [scrollOn, setScrollOn] = useState(false);
   const scrollRef = useRef(null);
   const g = useRef({ sy: 0, max: 0, viewH: 0, contentH: 0, start: 0, mode: null, on: false }).current;
@@ -427,6 +457,7 @@ export function Sheet({ visible, onClose, children: kids, title: head, onSwipeH,
   const scrollTo = (v, animated) => { if (scrollRef.current) scrollRef.current.scrollTo({ y: v, animated: !!animated }); };
 
   useEffect(() => {
+    if (visible || show) { try { RN.Keyboard.dismiss(); } catch (e) { /* ingen tastatur */ } }
     if (visible) {
       setShow(true); m.open = true; m.at = Date.now(); // et raskt dobbelttrykk skal ikke lukke arket igjen
       g.flick = false;
@@ -447,6 +478,9 @@ export function Sheet({ visible, onClose, children: kids, title: head, onSwipeH,
       });
     }
   }, [visible]);
+
+  // Ny side i samme ark: start øverst
+  useEffect(() => { if (scrollKey == null) return; g.sy = 0; scrollTo(0); setOn(false); }, [scrollKey]);
 
   const settle = () => {
     Animated.spring(y, { toValue: 0, useNativeDriver: true, damping: 22, stiffness: 260 }).start();
@@ -517,16 +551,16 @@ export function Sheet({ visible, onClose, children: kids, title: head, onSwipeH,
   const plate = last.current.grow != null, k = geo || { sx: 1, sy: 1, dx: 0, dy: 0, top: 0 };
   const Body = plate ? Animated.View : React.Fragment;
   return (
-    <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+    <Overlay onBack={onClose} onH={setBoxH}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: C.scrim, opacity: Animated.multiply(gr, y.interpolate({ inputRange: [0, 700], outputRange: [1, 0], extrapolate: 'clamp' })) }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={() => { if (Date.now() - m.at > 350) onClose(); }} accessibilityLabel="Lukk" />
       </Animated.View>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'flex-end' }} pointerEvents="box-none">
-        <Animated.View {...pan.panHandlers} pointerEvents={visible ? 'auto' : 'none'} onLayout={onBox} style={[st.sheet, plate && { backgroundColor: 'transparent' }, { paddingBottom: C.glass ? 0 : navBar, transform: [{ translateY: y }, { translateX: x }] }]}>
+      <View style={{ flex: 1, justifyContent: 'flex-end', paddingBottom: kb }} pointerEvents="box-none">
+        <Animated.View {...pan.panHandlers} pointerEvents={visible ? 'auto' : 'none'} onLayout={onBox} style={[st.sheet, plate && { backgroundColor: 'transparent' }, { paddingBottom: C.glass || kb ? 0 : navBar, maxHeight: kb && boxH ? boxH - kb - insets.top - 6 : '92%', ...(full ? { maxWidth: 1040, height: '92%' } : null), transform: [{ translateY: y }, { translateX: x }] }]}>
           {plate ? (
             <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden', backgroundColor: C.sheet, borderTopLeftRadius: C.glass ? RAD.sheet : 30, borderTopRightRadius: C.glass ? RAD.sheet : 30, opacity: gi([0, 0.12, 1], [0, 1, 1]), transform: [{ translateX: gi([0, 1], [k.dx, 0]) }, { translateY: gi([0, 1], [k.dy, 0]) }, { scaleX: gi([0, 1], [k.sx, 1]) }, { scaleY: gi([0, 1], [k.sy, 1]) }] }]}>{bg}</Animated.View>
           ) : bg}
-          <Body {...(plate ? { style: { flexShrink: 1, opacity: gi([0, 0.55, 0.92, 1], [0, 0, 1, 1]), transform: [{ translateX: gi([0, 1], [k.dx, 0]) }, { translateY: gi([0, 1], [k.top, 0]) }, { scale: gi([0, 1], [k.sx, 1]) }] } } : null)}>
+          <Body {...(plate ? { style: { flexShrink: 1, flexGrow: full ? 1 : 0, opacity: gi([0, 0.55, 0.92, 1], [0, 0, 1, 1]), transform: [{ translateX: gi([0, 1], [k.dx, 0]) }, { translateY: gi([0, 1], [k.top, 0]) }, { scale: gi([0, 1], [k.sx, 1]) }] } } : null)}>
           <View {...headPan.panHandlers} style={{ paddingBottom: 4 }}>
             <View style={st.grabber} />
             {header || null}
@@ -539,15 +573,15 @@ export function Sheet({ visible, onClose, children: kids, title: head, onSwipeH,
             onScrollEndDrag={atRest} onMomentumScrollEnd={atRest}
             onLayout={e => { g.viewH = e.nativeEvent.layout.height; measure(); }}
             onContentSizeChange={(w, h) => { g.contentH = h; measure(); }}
-            style={C.glass ? { marginHorizontal: -20 } : null} contentContainerStyle={[{ paddingBottom: 28, paddingTop: 8, gap: 14 }, C.glass && { paddingHorizontal: 20, paddingBottom: 28 + navBar }]}>
+            style={C.glass ? { marginHorizontal: -20 } : null} contentContainerStyle={[{ paddingBottom: 28, paddingTop: 8, gap: 14 }, C.glass && { paddingHorizontal: 20, paddingBottom: 28 + (kb ? 0 : navBar) }]}>
             {children}
           </ScrollView>
-          {C.glass && long ? <Image pointerEvents="none" source={IMG.fade} resizeMode="stretch" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: navBar + 22, tintColor: sheetFoot() }} /> : null}
+          {C.glass && long ? <Image pointerEvents="none" source={IMG.fade} resizeMode="stretch" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: (kb ? 0 : navBar) + 22, tintColor: sheetFoot() }} /> : null}
           </Body>
         </Animated.View>
-      </KeyboardAvoidingView>
-      <Toast sheet={navBar} />
-    </Modal>
+      </View>
+      {visible ? <Toast sheet={navBar} /> : null}
+    </Overlay>
   );
 }
 

@@ -1,6 +1,7 @@
 // Visningene PC-en fikk i tillegg til dagen: uke, prosjekter, innsikt, søk, rydd, hurtigtaster og innstillinger.
 // Rene funksjoner: de får planen inn og gir HTML ut. Alt som endrer noe ligger i pc.js. Tallene kommer fra src/logic.
 import { computeStats, projectList } from '../src/logic/model';
+import { linkOf, projectFeed, projectStats, stagesOf } from '../src/logic/projects';
 import { learnedList } from '../src/logic/learn';
 import { projectForecast, scopeTasks, weekSummary } from '../src/logic/week';
 import { habitDone, habitOn } from '../src/logic/plan';
@@ -50,7 +51,7 @@ export function viewProjects(S) {
       <div class="glass add slim"><input id="newProj" placeholder="Nytt prosjekt …" aria-label="Nytt prosjekt" maxlength="40"><button class="btn" data-a="newproj">Lag</button></div><button class="btn soft" data-a="templates">${ic('list', 24)}Fra en mal</button></header>
     ${L.length ? `<div class="pgrid">${L.map(p => { const c = projHue(S, p.name).c, pct = p.total ? Math.round((p.doneM / p.total) * 100) : 0, nx = p.tasks.filter(t => !t.done).sort((a, b) => ((a.date || '9') < (b.date || '9') ? -1 : 1))[0];
       return `<div class="pcard glass" data-a="project" data-id="${esc(p.name)}" role="button" tabindex="0" style="--c:${c}">
-        <div class="ptop"><i></i><b>${esc(p.name)}</b><span>${pct} %</span></div>${bar(pct, c)}
+        <div class="ptop"><i></i><b>${esc(p.name)}</b><span>${pct} %</span></div>${((S.projects || {})[p.name] || {}).client ? `<div class="muted">${esc(S.projects[p.name].client)}</div>` : ''}${bar(pct, c)}
         <div class="muted">${fmtDur(p.left)} igjen · ${plural(p.open, 'åpen oppgave', 'åpne oppgaver')}</div>
         <div class="pnote ${p.status === 'late' ? 'neg' : ''}">${p.deadline ? ic('flag', 20) : ''}${esc(p.note)}</div>
         ${nx ? `<div class="pnext"><span>Neste</span>${esc(nx.title)}${nx.date ? ' · ' + shortDate(nx.date) : ''}</div>` : ''}</div>`; }).join('')}</div>`
@@ -60,17 +61,23 @@ export function viewProject(S, name) {
   const p = projectList(S).find(x => x.name === name) || { tasks: [], total: 0, doneM: 0, left: 0, open: 0, note: 'Legg til den første oppgaven under' };
   const F = projectForecast(S, name), P0 = (S.projects || {})[name] || {}, hue = projHue(S, name), pct = p.total ? Math.round((p.doneM / p.total) * 100) : 0;
   const open = p.tasks.filter(t => !t.done).sort((a, b) => ((a.date || '9') < (b.date || '9') ? -1 : (a.date || '9') > (b.date || '9') ? 1 : (a.order || 0) - (b.order || 0))), done = p.tasks.filter(t => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
-  const row = t => `<div class="irow ${t.done ? 'done' : ''}"><button class="check" data-a="toggle" data-id="${t.id}" aria-label="Fullfør">${t.done ? ic('done', 28) : ''}</button><div class="body" data-a="edit" data-id="${t.id}" role="button" tabindex="0"><div class="title">${esc(t.title)}</div><div class="meta">${fmtDur(t.min)} · ${t.date ? shortDate(t.date) : 'uten dato'}</div></div></div>`;
+  const stages = stagesOf(S, name), real = stages.filter(s => s.id), st = projectStats(S, name), feed = projectFeed(S, name, 12).reduce((a, d) => a.concat(d.items.filter(i => i.type === 'note').map(i => ({ ...i, date: d.date }))), []).slice(0, 8);
+  const row = t => `<div class="irow ${t.done ? 'done' : ''}"><button class="check" data-a="toggle" data-id="${t.id}" aria-label="Fullfør">${t.done ? ic('done', 28) : ''}</button><div class="body" data-a="edit" data-id="${t.id}" role="button" tabindex="0"><div class="title">${esc(t.title)}</div><div class="meta">${fmtDur(t.min)} · ${t.date ? shortDate(t.date) : 'uten dato'}</div></div>${real.length ? `<select class="stsel" data-c="stage" data-id="${t.id}" aria-label="Etappe for ${esc(t.title)}"><option value="">Uten etappe</option>${real.map(s => `<option value="${s.id}" ${t.stage === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` : ''}</div>`;
   return `<div class="glass dlg big" role="dialog" aria-modal="true" aria-label="Prosjekt ${esc(name)}" style="--c:${hue.c}">
     ${head('folder', esc(name), esc(p.note))}
     ${bar(pct, hue.c, 16)}
-    <div class="facts"><div><b>${pct} %</b><span>ferdig</span></div><div><b>${fmtDur(p.left)}</b><span>igjen</span></div><div><b>${F.pace ? fmtDur(F.pace) : '–'}</b><span>i uka i snitt</span></div><div><b>${F.eta && F.left ? shortDate(F.eta) : '–'}</b><span>ferdig i dette tempoet</span></div></div>
+    <div class="facts"><div><b>${pct} %</b><span>ferdig</span></div><div><b>${fmtDur(p.left)}</b><span>igjen</span></div><div><b>${fmtDur(st.used)}</b><span>${st.budget ? 'brukt av ' + fmtDur(st.budget) : 'brukt'}</span></div><div><b>${F.eta && F.left ? shortDate(F.eta) : '–'}</b><span>ferdig i dette tempoet</span></div></div>
     <div class="grid"><label>Frist<input type="date" id="pDue" data-c="deadline" data-id="${esc(name)}" value="${P0.deadline || ''}"></label>
+      <label>Kunde<input data-c="pmeta" data-k2="client" data-id="${esc(name)}" value="${esc(P0.client || '')}" placeholder="Valgfritt"></label>
       <div class="lbl">Farge<div class="sw">${HUES.map(h => `<button data-a="color" data-k2="${h.key}" data-id="${esc(name)}" class="${h.key === hue.key ? 'on' : ''}" style="--c:${h.c}" aria-label="${h.key}"></button>`).join('')}</div></div></div>
     <input id="pAdd" data-id="${esc(name)}" placeholder="Ny oppgave i ${esc(name)} … f.eks. «Skisse 45m fredag»" aria-label="Ny oppgave i prosjektet">
     ${F.unplanned ? `<button class="btn soft wideb" data-a="spreadproj" data-id="${esc(name)}">${sv('wand')} Legg ${plural(F.unplanned, 'oppgave uten dato', 'oppgaver uten dato')} på ledige dager</button>` : ''}
     ${p.tasks.length > 1 ? `<button class="link tplsave" data-a="savetpl" data-id="${esc(name)}">Lagre som mal</button>` : ''}
-    <div class="scroll" data-scroll="proj">${open.map(row).join('')}${done.length ? `<div class="label sep">Gjort · ${done.length}</div>` + done.slice(0, 12).map(row).join('') : ''}</div></div>`;
+    <div class="scroll" data-scroll="proj">${real.length ? stages.filter(s => s.id || s.open.length).map(s => `<div class="label sep stage">${s.id ? `<button class="check" data-a="stagedone" data-id="${esc(name)}" data-k2="${s.id}" aria-label="Etappen er ferdig: ${esc(s.name)}">${s.ready ? ic('done', 22) : ''}</button>` : ''}<span>${esc(s.name)}${s.n ? ' · ' + s.done.length + ' av ' + s.n : ''}</span>${s.id ? `<input type="date" data-c="stagedue" data-id="${esc(name)}" data-k2="${s.id}" value="${s.due || ''}" aria-label="Frist for ${esc(s.name)}"><button class="link" data-a="stagedel" data-id="${esc(name)}" data-k2="${s.id}">Fjern</button>` : ''}</div>` + s.open.map(row).join('')).join('') : open.map(row).join('')}
+      <div class="prow"><input id="pStage" data-id="${esc(name)}" placeholder="Ny etappe, f.eks. Design" aria-label="Ny etappe"><input id="pLog" data-id="${esc(name)}" placeholder="Notat i loggen" aria-label="Notat i loggen"></div>
+      <textarea class="pnotes" data-c="pmeta" data-k2="notes" data-id="${esc(name)}" placeholder="Om prosjektet: hva er avtalt?" aria-label="Om prosjektet">${esc(P0.notes || '')}</textarea>
+      ${(P0.links || []).length ? `<div class="chips">${P0.links.map(linkOf).filter(l => /^https?:/i.test(l.url)).map(l => `<a class="btn soft" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name.slice(0, 34))}</a>`).join('')}</div>` : ''}
+      ${feed.map(i => `<div class="muted plog"><b>${shortDate(i.date)}</b> ${esc(i.text)}</div>`).join('')}${done.length ? `<div class="label sep">Gjort · ${done.length}</div>` + done.slice(0, 12).map(row).join('') : ''}</div></div>`;
 }
 
 // ---------- Innsikt ----------

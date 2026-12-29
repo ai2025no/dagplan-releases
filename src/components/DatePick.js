@@ -32,8 +32,9 @@ export function MonthPick({ value, onPick, dot, min }) {
             const on = k === value, off = min && k < min;
             return (
               <Press key={k} disabled={!!off} onPress={() => { haptic('select'); onPick(k); }} accessibilityLabel={dateLabel(k)} style={{ flex: 1, height: 42, alignItems: 'center', justifyContent: 'center' }}>
-                <View style={[{ width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center' }, on ? st.ink : k === t ? { backgroundColor: C.accentSoft } : null]}>
-                  {on ? <Sheen r={13} /> : null}
+                <View style={{ width: 38, height: 38, alignItems: 'center', justifyContent: 'center' }}>
+                  {/* Eget lag som tegnes på nytt: Android mister hjørnene når kant og skygge legges på en flate som alt er tegnet */}
+                  {on || k === t ? <View key={on ? 'on' : 'today'} pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 13, overflow: 'hidden', backgroundColor: on ? C.ink : C.accentSoft }}>{on ? <Sheen r={13} /> : null}</View> : null}
                   <Txt w={on || k === t ? 'x' : 's'} style={{ fontSize: 14, color: on ? '#FFFFFF' : off ? C.placeholder : k === t ? C.accentText : C.text }}>{fromKey(k).getDate()}</Txt>
                   {dot && dot(k) ? <View style={{ position: 'absolute', bottom: 4, width: 4, height: 4, borderRadius: 2, backgroundColor: on ? '#FFFFFF' : C.accent }} /> : null}
                 </View>

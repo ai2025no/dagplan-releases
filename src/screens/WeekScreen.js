@@ -43,7 +43,7 @@ export default function WeekScreen() {
   const dueN = useMemo(() => followUps(state).filter(x => x.late != null && x.late >= 0).length, [state.people, state.tasks]);
   const [showSomeday, setShowSomeday] = useState(false);
   const projects = useMemo(() => projectList(state), [state]);
-  const kb = useKeyboard(), bottomPad = kb ? 6 : Math.max(insets.bottom, 10) + TAB_H + 16;
+  const kb = useKeyboard(), bottomPad = kb ? kb + 6 : Math.max(insets.bottom, 10) + TAB_H + 16;
   const view = state.settings.weekView || 'cards';
   const anim = () => LayoutAnimation.configureNext(LAY);
 
@@ -224,7 +224,7 @@ export default function WeekScreen() {
 
         {seg === 'wait' ? <FollowUp state={state} A={A} nav={nav} /> : null}
 
-        {seg === 'projects' ? <ProjectsView state={state} nav={nav} wide={two} /> : null}
+        {seg === 'projects' ? <ProjectsView state={state} A={A} nav={nav} wide={two} /> : null}
       </ScrollView>
 
       {drag ? (

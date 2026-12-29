@@ -31,6 +31,7 @@ export function QuickSheet() {
     !t.done && ['focus', 'Åpne i Fokus', () => nav.focusOn(t.id)],
     ['check', t.done ? 'Merk som ikke gjort' : 'Ferdig', () => { A.toggleDone(t.id); close(); }],
     ['timer', t.done ? 'Endre brukt tid' : 'Ferdig, endre tiden', () => nav.open('logTime', t.id)],
+    !t.done && ['cal', 'Annen dato', () => nav.open('moveto', t.id)],
     ['inbox', 'Til innboksen', () => { A.moveTask(t.id, null); close(); }],
     ['flag', t.imp ? 'Ikke viktig' : 'Merk som viktig', () => { A.patch(t.id, { imp: !t.imp }); close(); }],
     t.date && ['lock', t.at != null ? 'Løs fast tid' : 'Lås til planlagt tid', () => {
