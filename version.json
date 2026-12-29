@@ -1,21 +1,21 @@
 {
-  "build": 30,
-  "date": "2026-12-26",
-  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk?v=30",
+  "build": 31,
+  "date": "2026-12-29",
+  "apk": "https://github.com/ai2025no/dagplan-releases/raw/main/Dagplan.apk?v=31",
   "runtime": "rce791766e617",
   "ota": false,
   "notes": [
-    "Ny dag: du velger selv hva som skjer med det du ikke rakk: i dag, innboksen, fordelt i uka eller slettet",
-    "Rydd: slett eller flytt alt fra før, i dag, fremover, innboksen eller hele planen. Alt kan angres",
-    "Ta fri: sett i dag, resten av uka eller frem til en dato på pause. Planen og vanerekkene venter",
-    "Fremover og søk: månedskalender, alle kommende dager og søk i alt du har lagt inn",
-    "Tøm hodet: skriv eller si alt på én gang, så blir det én oppgave per ting",
-    "Jobb og privat: private ting kan legges etter jobb, og helg og røde dager er fridager",
-    "Oppfølging: hold styr på hvem du bør ta kontakt med, og hvem du venter svar fra",
-    "Prosjektrom: neste steg, notat, lenke og tempo samlet på ett sted",
-    "Roligere og skarpere design, 73 nye glassikoner og egne ikoner for 92 aktiviteter",
-    "PC: ukevisning med dra og slipp, prosjekter, innsikt, søk med Ctrl+K og hurtigtaster",
-    "Skriv «annenhver dag», «hver måned den 1.» og «halv ni», og endre alle runder av en rutine samlet",
-    "Over 30 feil rettet: teksten blir når du bretter, og Angre tar bare tilbake det siste du gjorde"
+    "Forslag mens du skriver: det du pleier å legge inn, med varighet, prosjekt og ikon. Ett trykk legger det inn",
+    "Trykk på brikkene for å endre varighet, dag, tid, prosjekt og viktig. Er noe opptatt, får du ledige tider",
+    "Rund av dagen: hva ble gjort, hva skjer med resten, og hva er viktigst i morgen. Tre korte steg",
+    "Maler: Ny kunde, Ny nettside, Månedsslutt og dine egne. Skriv «ny kunde Fjordbygg mandag»",
+    "Automatisk sikkerhetskopi på telefonen, og del en kopi med ett trykk",
+    "Vaner flere ganger om dagen: «Tur med Kiara kl 7 og 20» får egen avkrysning og påminnelse for hver",
+    "Sveip mellom fanene, arket vokser ut fra oppgaven, og nye oppgaver flyr til plassen sin",
+    "Forstår dialekt, skrivefeil og tale: «i mårra», «klokka ni», «før kl 18», «siste fredag i måneden»",
+    "Trykk på datoen for kalender og søk. Fanelinja viker når tastaturet er oppe",
+    "PC: forslag med piltaster, telefonkalenderen (valgfritt), maler og flere oppgaver på én gang",
+    "Lettere å lese: større småskrift, tydeligere gjorte rader og bedre plass til stor skrift",
+    "Over 40 feil rettet: planen din overskrives aldri av eksempler, og Angre virker i flere tilfeller"
   ]
 }
