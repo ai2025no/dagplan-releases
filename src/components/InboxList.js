@@ -6,8 +6,8 @@ import Icon from './Icon';
 import { Press, Txt, st } from './ui';
 import { addDays, fmtDur, todayKey } from '../logic/dates';
 import { haptic } from '../native/haptics';
+import { LAY as EASE } from '../native/motion';
 
-const EASE = { duration: 220, create: { type: 'easeInEaseOut', property: 'opacity' }, update: { type: 'spring', springDamping: 0.85 }, delete: { type: 'easeInEaseOut', property: 'opacity' } };
 
 /** Kompakt innboks: én linje per oppgave med «I dag», «I morgen» og «Neste ledige» rett på raden. */
 export default function InboxList({ state, A, nav, tasks, nextFree, onLongPress, say }) {
@@ -28,7 +28,7 @@ export default function InboxList({ state, A, nav, tasks, nextFree, onLongPress,
         const h = t.project ? projHue(state, t.project) : null;
         return (
           <View key={t.id} style={{ paddingHorizontal: C.glass ? 16 : 14, paddingVertical: C.glass ? 13 : 11, gap: C.glass ? 9 : 8, borderTopWidth: i ? 1 : 0, borderTopColor: C.line }}>
-            <Press scale={0.99} onPress={() => nav.open('task', t.id)} onLongPress={onLongPress ? () => onLongPress(t) : undefined} delayLongPress={280}
+            <Press grow scale={0.99} onPress={() => nav.open('task', t.id)} onLongPress={onLongPress ? () => onLongPress(t) : undefined} delayLongPress={280}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               {h ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: h.c }} /> : null}
               <View style={{ flex: 1 }}>
@@ -40,7 +40,7 @@ export default function InboxList({ state, A, nav, tasks, nextFree, onLongPress,
               <View style={C.glass ? { flexDirection: 'row', borderRadius: 17, backgroundColor: C.ghost } : { flexDirection: 'row', gap: 6 }}>
               {[['I dag', todayKey()], ['I morgen', addDays(todayKey(), 1)], ['Ledig dag', nextFree ? nextFree(t) : addDays(todayKey(), 2)]].map(([l, k]) => (
                 <Press key={l} onPress={() => move(t, k, l.toLowerCase())} style={C.glass ? { height: 34, paddingHorizontal: 13, borderRadius: 17, justifyContent: 'center' } : [st.chipBg, { height: 30, paddingHorizontal: 12, borderRadius: 15, justifyContent: 'center' }]}>
-                  <Txt w="b" style={{ fontSize: C.glass ? 12.5 : 12, color: C.glass ? C.accentText : C.text }}>{l}</Txt>
+                  <Txt w="b" maxFontSizeMultiplier={C.glass ? 1.2 : undefined} style={{ fontSize: C.glass ? 12.5 : 12, color: C.glass ? C.accentText : C.text }}>{l}</Txt>
                 </Press>
               ))}
               </View>

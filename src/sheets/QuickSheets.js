@@ -3,7 +3,7 @@ import { Image, LayoutAnimation, PanResponder, ScrollView, Share, TextInput, Vie
 import { exportDay } from '../native/calendar';
 import { C, projHue } from '../theme';
 import Icon from '../components/Icon';
-import { Btn, Chip, DurationPicker, Press, Scrub, Sheet, st, Switch, Txt, RowIcon } from '../components/ui';
+import { Btn, Chip, DurationPicker, Press, Scrub, Sheet, st, Switch, Txt, RowIcon, Strip } from '../components/ui';
 import { demoFor } from '../components/WhatsNewDemos';
 import { useStore } from '../store';
 import { useNav } from '../nav';
@@ -50,12 +50,12 @@ export function QuickSheet() {
     ) : null}>
       {t && !t.done ? (
         <View style={{ gap: 8 }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 20 }}>
+          <Strip wide>
             {[0, 1, 2, 3, 4, 5, 6, 7].map(i => addDays(today, i)).map((k, i) => <Chip key={k} small label={i === 0 ? 'I dag' : i === 1 ? 'I morgen' : dateLabel(k).slice(0, 3) + ' ' + dateLabel(k).split(' ')[1].replace('.', '')} active={t.date === k} onPress={go(() => { if (t.date !== k) A.moveTask(t.id, k); close(); })} />)}
-          </ScrollView>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 20 }}>
+          </Strip>
+          <Strip wide>
             {[10, 15, 30, 45, 60, 90, 120, 180, 240].map(m => <Chip key={m} small icon={t.min === m ? 'clock' : undefined} label={m < 60 ? m + ' min' : String(m / 60).replace('.', ',') + ' t'} active={t.min === m} onPress={go(() => { A.setMin(t.id, m); close(); })} />)}
-          </ScrollView>
+          </Strip>
         </View>
       ) : null}
       <View style={[st.glass, { borderRadius: 22, overflow: 'hidden' }]}>
@@ -143,9 +143,9 @@ export function ViewSheet() {
               <View style={{ width: 34, height: 34, borderRadius: 11, backgroundColor: C.accentSoft, alignItems: 'center', justifyContent: 'center' }}><Icon name="list" size={16} color={C.accentText} /></View>
               <View style={{ flex: 1 }}>
                 <Txt w="b" numberOfLines={1} style={{ fontSize: 14.5 }}>{tp.name}</Txt>
-                <Txt numberOfLines={1} style={{ fontSize: 12, color: C.muted }}>{tp.tasks.length} oppgaver · {fmtDur(tp.tasks.reduce((a, x) => a + (x.min || 0), 0))}</Txt>
+                <Txt numberOfLines={1} style={{ fontSize: 12, color: C.muted }}>{tp.tasks.length} {tp.kind === 'plan' ? 'steg' : 'oppgaver'} · {fmtDur(tp.tasks.reduce((a, x) => a + (x.min || 0), 0))}</Txt>
               </View>
-              <Press onPress={() => { LayoutAnimation.configureNext(EASE); A.applyTemplate(tp.id, nav.date); nav.close(); }} style={[st.ink, { height: 32, paddingHorizontal: 14, borderRadius: 16, justifyContent: 'center' }]}><Txt w="b" style={{ fontSize: 12.5, color: '#FFFFFF' }}>Bruk</Txt></Press>
+              <Press onPress={() => { if (tp.kind === 'plan') { nav.open('template', { id: tp.id, start: nav.date >= todayKey() ? nav.date : undefined }); return; } LayoutAnimation.configureNext(EASE); A.applyTemplate(tp.id, nav.date); nav.close(); }} style={[st.ink, { height: 32, paddingHorizontal: 14, borderRadius: 16, justifyContent: 'center' }]}><Txt w="b" style={{ fontSize: 12.5, color: '#FFFFFF' }}>Bruk</Txt></Press>
               <Press onPress={() => A.deleteTemplate(tp.id)} hitSlop={8} accessibilityLabel={'Slett mal ' + tp.name} style={{ padding: 6 }}><Icon name="trash" size={16} color={C.muted} /></Press>
             </View>
           ))}
@@ -163,6 +163,7 @@ export function ViewSheet() {
           )}
         </View>
         <Txt style={{ fontSize: 11.5, color: C.muted, marginLeft: 4 }}>En mal legger inn de samme oppgavene, med varighet, prosjekt og faste tider, på dagen du står på.</Txt>
+        <Btn kind="soft" icon="list" label="Alle maler" onPress={() => nav.open('templates')} />
       </View>
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -424,7 +425,7 @@ export function LogTimeSheet() {
         <Txt w="x" numberOfLines={2} style={{ fontSize: 20, marginTop: 2 }}>{tt.title}</Txt>
       </View>
     }>
-      <DurationPicker value={val} onChange={setVal} max={max} color={pc} chips={chips.map(([m, l]) => ({ value: m, label: l }))}
+      <DurationPicker bleed={20} value={val} onChange={setVal} max={max} color={pc} chips={chips.map(([m, l]) => ({ value: m, label: l }))}
         sub={{ text: Math.abs(diff) < 5 ? 'Omtrent som planlagt (' + fmtDur(tt.min) + ')' : fmtDur(Math.abs(diff)) + (diff > 0 ? ' mer' : ' mindre') + ' enn planlagt (' + fmtDur(tt.min) + ')', color: Math.abs(diff) < 5 ? C.muted : diff > 0 ? C.imp : C.okText }} />
       {fromFocus ? <Txt style={{ fontSize: 12, color: C.muted }}>Fokus på oppgaven stoppes – tiden du velger her er det som lagres.</Txt> : null}
       {next && !tt.done ? (

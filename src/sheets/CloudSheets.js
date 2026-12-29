@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, LayoutAnimation, Linking, Share, TextInput, View, Image } from 'react-native';
 import { C, F } from '../theme';
 import Icon from '../components/Icon';
-import { Btn, Chip, Press, Segmented, Sheet, Stepper, Switch, Txt, st } from '../components/ui';
+import { Btn, Chip, Press, Segmented, Sheet, Stepper, Switch, Txt, st, artPad } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import * as Cloud from '../native/cloud';
@@ -49,9 +49,9 @@ export function AccountSheet() {
   const go = async fn => { setBusy(true); setErr(null); try { await fn(); } catch (e) { setErr(e.message); } setBusy(false); };
 
   return (
-    <Sheet visible={visible} onClose={nav.close} title="Konto og synk">
-      <Image source={IMG.ill.sync} style={{ width: 110, height: 110, alignSelf: 'center' }} resizeMode="contain" />
-      <Txt style={{ fontSize: 13, color: C.muted, marginTop: -6, lineHeight: 19 }}>
+    <Sheet visible={visible} onClose={nav.close} title="Konto og synk" art={C.glass ? IMG.ill.sync : null}>
+      {C.glass ? null : <Image source={IMG.ill.sync} style={{ width: 110, height: 110, alignSelf: 'center' }} resizeMode="contain" />}
+      <Txt style={[{ fontSize: 13, color: C.muted, marginTop: -6, lineHeight: 19 }, artPad()]}>
         Logg inn for å ha samme plan på telefon og PC, dele lister med partneren din og få en booking-side. Uten konto lagres alt bare på telefonen, som før.
       </Txt>
 
@@ -153,9 +153,9 @@ export function ListsSheet() {
 
   if (!cs.user) {
     return (
-      <Sheet visible={visible} onClose={nav.close} title="Delte lister">
-        <Image source={IMG.ill.shared} style={{ width: 110, height: 110, alignSelf: 'center' }} resizeMode="contain" />
-      <Txt style={{ fontSize: 14, color: C.muted, lineHeight: 20 }}>Delte lister krever at du er logget inn, så partneren din kan se det samme.</Txt>
+      <Sheet visible={visible} onClose={nav.close} title="Delte lister" art={C.glass ? IMG.ill.shared : null}>
+        {C.glass ? null : <Image source={IMG.ill.shared} style={{ width: 110, height: 110, alignSelf: 'center' }} resizeMode="contain" />}
+      <Txt style={[{ fontSize: 14, color: C.muted, lineHeight: 20 }, artPad()]}>Delte lister krever at du er logget inn, så partneren din kan se det samme.</Txt>
         <Btn label="Logg inn" icon="users" onPress={() => nav.open('account')} />
       </Sheet>
     );
@@ -280,9 +280,9 @@ export function BookingSheet() {
 
   if (!cs.user) {
     return (
-      <Sheet visible={visible} onClose={nav.close} title="Booking-side">
-        <Image source={C.glass ? IMG.ill.calendar : IMG.ill.booking} style={{ width: 110, height: 110, alignSelf: 'center' }} resizeMode="contain" />
-      <Txt style={{ fontSize: 14, color: C.muted, lineHeight: 20 }}>Med en booking-side kan andre velge en ledig tid hos deg – den havner rett i planen din. Logg inn først.</Txt>
+      <Sheet visible={visible} onClose={nav.close} title="Booking-side" art={C.glass ? IMG.ill.calendar : null}>
+        {C.glass ? null : <Image source={IMG.ill.booking} style={{ width: 110, height: 110, alignSelf: 'center' }} resizeMode="contain" />}
+      <Txt style={[{ fontSize: 14, color: C.muted, lineHeight: 20 }, artPad()]}>Med en booking-side kan andre velge en ledig tid hos deg – den havner rett i planen din. Logg inn først.</Txt>
         <Btn label="Logg inn" icon="users" onPress={() => nav.open('account')} />
       </Sheet>
     );
@@ -390,17 +390,17 @@ export function MailSheet() {
   );
   if (!cs.user) {
     return (
-      <Sheet visible={visible} onClose={nav.close} title="E-post til Dagplan">
-        <Image source={IMG.ill.inbox} style={{ width: 110, height: 110, alignSelf: 'center' }} resizeMode="contain" />
-      <Txt style={{ fontSize: 14, color: C.muted, lineHeight: 20 }}>Logg inn først, så kan e-poster bli oppgaver og du får ukesoppsummering på e-post.</Txt>
+      <Sheet visible={visible} onClose={nav.close} title="E-post til Dagplan" art={C.glass ? IMG.ill.inbox : null}>
+        {C.glass ? null : <Image source={IMG.ill.inbox} style={{ width: 110, height: 110, alignSelf: 'center' }} resizeMode="contain" />}
+      <Txt style={[{ fontSize: 14, color: C.muted, lineHeight: 20 }, artPad()]}>Logg inn først, så kan e-poster bli oppgaver og du får ukesoppsummering på e-post.</Txt>
         <Btn label="Logg inn" icon="users" onPress={() => nav.open('account')} />
       </Sheet>
     );
   }
   return (
-    <Sheet visible={visible} onClose={nav.close} title="E-post til Dagplan">
-      <Image source={IMG.ill.inbox} style={{ width: 90, height: 90, alignSelf: 'center' }} resizeMode="contain" />
-      <Txt style={{ fontSize: 13, color: C.muted, marginTop: -6, lineHeight: 19 }}>
+    <Sheet visible={visible} onClose={nav.close} title="E-post til Dagplan" art={C.glass ? IMG.ill.inbox : null}>
+      {C.glass ? null : <Image source={IMG.ill.inbox} style={{ width: 90, height: 90, alignSelf: 'center' }} resizeMode="contain" />}
+      <Txt style={[{ fontSize: 13, color: C.muted, marginTop: -6, lineHeight: 19 }, artPad()]}>
         Videresend en e-post, så havner den i innboksen i Dagplan med lenke tilbake til e-posten. Søndag kl. 19 får du en ukesoppsummering: hva du fikk gjort, hva som gjenstår, og hva neste uke ser ut som.
       </Txt>
       <Card>

@@ -18,7 +18,7 @@ import { testFocusAlarm } from '../native/notify';
 import { SOUNDS, previewSound, setVolume, stopSound } from '../native/sound';
 import { haptic } from '../native/haptics';
 import { GLASS_IC, IMG } from '../assets';
-import { useStill } from '../native/motion';
+import { guardSwipe, useStill } from '../native/motion';
 
 // Regn, hav og støy får egne ikoner i Glass («Hav» sto med en måne)
 const SOUND_IC = { off: 'mute', rain: 'rain', sea: 'wave', white: 'noise' };
@@ -77,8 +77,9 @@ export default function FocusScreen() {
           goRef.current(dir); swipeX.setValue(dir * 160);
           Animated.spring(swipeX, { toValue: 0, useNativeDriver: true, damping: 18, stiffness: 220 }).start();
         });
-      } else Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }).start();
-    }
+      } else Animated.spring(swipeX, { toValue: 0, useNativeDriver: true, damping: 18, stiffness: 220 }).start();
+    },
+    onPanResponderTerminate: () => Animated.spring(swipeX, { toValue: 0, useNativeDriver: true, damping: 18, stiffness: 220 }).start()
   }), []);
 
   const remain = liveRemain(f, now);
@@ -177,7 +178,7 @@ export default function FocusScreen() {
       <Animated.View {...swipe.panHandlers} style={{ alignSelf: 'stretch', transform: [{ translateX: swipeX }] }}>
         <View style={[st.glass, { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 6, borderRadius: 24 }]}>
           <Press onPress={() => go(-1)} hitSlop={8} accessibilityLabel="Forrige oppgave" style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevL" size={20} color={open.length > 1 ? C.text : C.checkOff} /></Press>
-          <Press scale={0.98} onPress={() => (task ? nav.open('task', task.id) : nav.setTab('day'))} style={{ flex: 1, alignItems: 'center', gap: 5 }}>
+          <Press grow scale={0.98} onPress={() => (task ? nav.open('task', task.id) : nav.setTab('day'))} style={{ flex: 1, alignItems: 'center', gap: 5 }}>
             <Txt style={{ fontSize: 12, color: C.muted }}>{isBreak ? 'Strekk på deg og drikk vann' : task ? (idx >= 0 ? 'Oppgave ' + (idx + 1) + ' av ' + open.length + (task.s != null ? '' : '') : 'Valgt oppgave') : 'Ingen oppgave valgt'}</Txt>
             <Txt w="x" numberOfLines={2} style={{ fontSize: C.glass ? 21 : 19, textAlign: 'center', letterSpacing: C.glass ? -0.5 : -0.3 }}>{isBreak ? 'Pause' : task ? task.title : 'Legg inn en oppgave først'}</Txt>
             {!isBreak && task ? (
@@ -216,10 +217,10 @@ export default function FocusScreen() {
         </Animated.View>
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ alignSelf: 'stretch', flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 2, paddingVertical: C.glass ? 8 : 0, alignItems: 'center', flexGrow: 1, justifyContent: 'center' }}>
+      <ScrollView {...guardSwipe} horizontal showsHorizontalScrollIndicator={false} style={{ alignSelf: 'stretch', flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingHorizontal: 2, paddingVertical: C.glass ? 8 : 0, alignItems: 'center', flexGrow: 1, justifyContent: 'center' }}>
         <Press onPress={() => A.focusSetLen(f.len - 5)} accessibilityLabel="5 minutter kortere" style={[!C.glass && st.chipBg, { width: 34, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' }]}><Txt w="b">−</Txt></Press>
         {!isBreak && fullLen ? <Chip small label={'Hele · ' + fmtDur(fullLen)} style={C.glass && f.len !== fullLen ? PLAIN : null} active={f.len === fullLen} onPress={() => A.focusSetLen(fullLen)} /> : null}
-        {lens.filter(m => m !== fullLen).map(m => <Chip key={m} small label={m + 'm'} style={C.glass && f.len !== m ? PLAIN : null} active={f.len === m} onPress={() => A.focusSetLen(m)} />)}
+        {lens.filter(m => m !== fullLen).map(m => <Chip key={m} small label={m + (C.glass ? ' m' : 'm')} style={C.glass && f.len !== m ? PLAIN : null} active={f.len === m} onPress={() => A.focusSetLen(m)} />)}
         {!lens.includes(f.len) && f.len !== fullLen ? <Chip small label={fmtDur(f.len)} active onPress={() => {}} /> : null}
         <Press onPress={() => A.focusSetLen(f.len + 5)} accessibilityLabel="5 minutter lengre" style={[!C.glass && st.chipBg, { width: 34, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' }]}><Txt w="b">+</Txt></Press>
       </ScrollView>

@@ -1,3 +1,4 @@
+import { calMode, mergeCal, scrubCal } from './phonecal';
 import { DEFAULT_SETTINGS } from './plan';
 
 // Fletting av to versjoner av planen (telefon ↔ sky ↔ PC).
@@ -82,7 +83,8 @@ export function merge(a, b) {
     if (tb > ta || (!ta && !tb && !same(SB[k], DEFAULT_SETTINGS[k]) && (bNewer || settings[k] === undefined || same(settings[k], DEFAULT_SETTINGS[k])))) { settings[k] = SB[k]; if (tb) kUpd.settings[k] = tb; }
   });
   const logId = f => (f.id ? f : Object.assign({ id: 'l' + (f.at || 0) + (f.taskId || '') }, f));
-  return Object.assign({}, a, {
+  const phoneCal = mergeCal(a.phoneCal, b.phoneCal, settings);
+  return Object.assign({}, a, phoneCal ? { phoneCal } : {}, {
     tasks: onePerDay(mergeColl(a.tasks, b.tasks, del)),
     habits: mergeColl(a.habits, b.habits, del),
     deleted: del,
@@ -107,6 +109,7 @@ export function rebase(snap, cur, merged) {
     out[coll] = list.concat(Object.keys(ch).map(k => ch[k]));
   }
   out.deleted = Object.assign({}, merged.deleted || {});
+  if (merged.phoneCal) out.phoneCal = merged.phoneCal;
   return out;
 }
 
@@ -123,6 +126,7 @@ export function forCloud(state) {
   const o = Object.assign({}, state);
   ['focus', 'timer', 'fromWidget'].forEach(k => { delete o[k]; });
   o.settings = syncable(state.settings);
+  if (o.phoneCal) o.phoneCal = scrubCal(o.phoneCal, calMode(state.settings));
   return o;
 }
 
@@ -132,7 +136,7 @@ export function forCloud(state) {
  */
 export function undoDiff(before, after, cur) {
   const out = Object.assign({}, cur);
-  for (const c of ['tasks', 'habits', 'templates', 'checklists', 'focusLog']) {
+  for (const c of ['tasks', 'habits', 'templates', 'checklists', 'people', 'focusLog']) {
     if (before[c] === after[c]) continue;
     const B = {}, A = {}, had = {}; (before[c] || []).forEach(x => { B[x.id] = x; }); (after[c] || []).forEach(x => { A[x.id] = x; }); (cur[c] || []).forEach(x => { had[x.id] = true; });
     const back = (b, a, x) => { const n = Object.assign({}, x); new Set(Object.keys(b).concat(Object.keys(a))).forEach(k => { if (k !== 'upd' && b[k] !== a[k]) { if (b[k] === undefined) delete n[k]; else n[k] = b[k]; } }); return n; };

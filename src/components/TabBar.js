@@ -10,7 +10,7 @@ import { fmtClock, liveRemain } from '../logic/focus';
 import { BREAK } from '../theme';
 import { TABS, useNav } from '../nav';
 import { haptic } from '../native/haptics';
-import { still } from '../native/motion';
+import { still, tabPos as x } from '../native/motion';
 
 const DEF = { day: ['Dag', 'sun'], week: ['Uke', 'week'], focus: ['Fokus', 'focus'], habits: ['Vaner', 'habit'], stats: ['Innsikt', 'chart'] };
 
@@ -18,7 +18,7 @@ const DEF = { day: ['Dag', 'sun'], week: ['Uke', 'week'], focus: ['Fokus', 'focu
 const GIC = { day: 'sun', week: 'cal', focus: 'focus', habits: 'leaf', stats: 'chart' };
 function GlassTab({ t, on, label }) {
   const a = useRef(new Animated.Value(on ? 1 : 0)).current;
-  useEffect(() => { if (still()) { a.setValue(on ? 1 : 0); return; } Animated.spring(a, { toValue: on ? 1 : 0, useNativeDriver: true, damping: 11, stiffness: 210, mass: 0.7 }).start(); }, [on]);
+  useEffect(() => { if (still()) { a.setValue(on ? 1 : 0); return; } Animated.spring(a, { toValue: on ? 1 : 0, useNativeDriver: true, damping: 14, stiffness: 230, mass: 0.7 }).start(); }, [on]);
   return (
     <>
       <Animated.View style={{ opacity: a.interpolate({ inputRange: [0, 1], outputRange: [0.86, 1], extrapolate: 'clamp' }), transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1.05] }) }] }}>
@@ -65,8 +65,7 @@ export default function TabBar() {
   const { width: winW } = useWindowDimensions();
   const [w, setW] = useState(0);
   const idx = TABS.indexOf(nav.tab);
-  const x = useRef(new Animated.Value(0)).current;
-  useEffect(() => { if (still()) { x.setValue(idx); return; } Animated.spring(x, { toValue: idx, useNativeDriver: true, damping: 15, stiffness: 170, mass: 0.8 }).start(); }, [idx]);
+  useEffect(() => { if (still()) { x.setValue(idx); return; } Animated.spring(x, { toValue: idx, useNativeDriver: true, damping: 20, stiffness: 230, mass: 0.8 }).start(); }, [idx]);
   const tw = w / TABS.length;
   return (
     <View style={[s.wrap, { bottom: Math.max(insets.bottom, 10) + 6, left: Math.max(16, (winW - 600) / 2), right: Math.max(16, (winW - 600) / 2) }]} pointerEvents="box-none">

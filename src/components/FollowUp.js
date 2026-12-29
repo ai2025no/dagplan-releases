@@ -6,10 +6,10 @@ import { Btn, Chip, FadeIn, Glass, Press, Sheen, Txt, st } from './ui';
 import { followUps } from '../logic/pulse';
 import { addDays, dateLabel, todayKey } from '../logic/dates';
 import { haptic } from '../native/haptics';
+import { LAY as EASE } from '../native/motion';
 
 export const KINDS = [['kunde', 'Kunde'], ['familie', 'Familie'], ['venn', 'Venn'], ['annet', 'Annet']];
 export const lateText = n => (n == null ? 'ingen plan' : n > 0 ? n + (n === 1 ? ' dag over' : ' dager over') : n === 0 ? 'i dag' : n === -1 ? 'i morgen' : 'om ' + -n + ' dager');
-const EASE = LayoutAnimation.Presets.easeInEaseOut;
 export const call = p => Linking.openURL('tel:' + String(p.phone).replace(/\s/g, '')).catch(() => {});
 export const sms = p => Linking.openURL('sms:' + String(p.phone).replace(/\s/g, '')).catch(() => {});
 export const Initial = ({ name, size = 42 }) => (
@@ -28,7 +28,7 @@ export default function FollowUp({ state, A, nav }) {
           const t = state.tasks.find(q => q.id === x.id); if (!t) return null;
           return (
             <FadeIn key={'w' + x.id} delay={i * 25}><Glass style={{ padding: 14, gap: 10 }}>
-              <Press scale={0.99} onPress={() => nav.open('task', x.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Press grow scale={0.99} onPress={() => nav.open('task', x.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 <Image source={IMG.ill.hourglass} style={{ width: 42, height: 42 }} resizeMode="contain" />
                 <View style={{ flex: 1 }}><Txt w="b" numberOfLines={2} style={{ fontSize: 15 }}>{x.title}</Txt><Txt style={{ fontSize: 12.5, color: hot ? C.amber : C.muted, marginTop: 1 }}>Venter på {x.name || 'svar'}{hot ? ' · på tide å purre' : ' · purr ' + lateText(x.late)}</Txt></View>
               </Press>

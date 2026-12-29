@@ -3,7 +3,7 @@ import { parseTask } from './parse';
 // Verb som pleier å starte en oppgave. «og» deler bare når et av disse kommer rett etter.
 const VERB = 'ringe?|sende?|kjøpe?|handle|bestille?|betale?|lage?|skrive?|svare?|hente|levere?|følge?|gå|lese?|rydde?|vaske?|fikse?|sjekke?|møte|besøke?|avtale?|booke?|purre?|starte?|fullføre?|oppdatere?|installere?|teste?|designe?|planlegge?|be|øve?|trene?|lufte?|mate|hjelpe?|spørre?|spør|ta|gjøre|finne|se på';
 const LEAD = /^(?:(?:og|men|også|deretter|etterpå|så)\s+)*(?:(?:jeg\s+)?(?:må|skal|bør|vil|husk|husk å|trenger å)\s+(?:jeg\s+)?(?:også\s+)?(?:å\s+)?|(?:og\s+)?så\s+)*/i;
-const JOIN = new RegExp('\\s*(?:,|;|\\.(?=\\s))?\\s+(?:og\\s+så|og\\s+deretter|så|deretter|etterpå|og)\\s+(?=(?:(?:må|skal|bør)\\s+jeg\\s+|jeg\\s+(?:må|skal|bør)\\s+)?(?:også\\s+)?(?:' + VERB + ')\\s)', 'gi');
+const JOIN = new RegExp('\\s*(?:,|;|\\.(?=\\s))?\\s+(?:og\\s+så|og\\s+deretter|så|deretter|etterpå|og)\\s+(?=(?:(?:må|skal|bør)\\s+jeg\\s+|jeg\\s+(?:må|skal|bør)\\s+)?(?:også\\s+)?(?:' + VERB + ')(?:\\s|(?<!\\smøte)$))', 'gi');
 export function splitMany(text) {
   const raw = String(text || '').replace(/\r/g, '').split(/\n+/).map(x => x.replace(/^\s*(?:[-*•–]|\d{1,2}[.)]|\[[ x]?\])\s+/i, '').trim()).filter(Boolean);
   const parts = [];

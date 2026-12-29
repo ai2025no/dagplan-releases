@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LayoutAnimation, ScrollView, View } from 'react-native';
 import { C, projHue } from '../theme';
+import { IMG } from '../assets';
 import Icon from '../components/Icon';
 import InboxList from '../components/InboxList';
-import { Btn, Chip, Press, Sheet, Txt, st } from '../components/ui';
+import { Btn, Chip, Press, Sheet, Txt, st, Strip } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { planDay, tooMuch } from '../logic/plan';
@@ -87,8 +88,16 @@ export function PickSheet() {
   const intro = dayKey ? 'Huk av det det gjelder, og velg hva som skal skje.' : mode === 'carried' ? 'Disse ble ikke gjort og ligger nå øverst i dag. Fjern haken på det du vil ta i dag – resten kan flyttes.'
     : mode === 'late' ? 'Velg hvilke som skal tas i dag (de havner øverst), og hva som skal et annet sted.'
       : 'Disse havner etter arbeidsdagen. Velg hvilke som skal flyttes.';
+  const shut = () => { if (state.carryNote && mode === 'carried') A.clearCarryNote(); nav.close(); };
+  const none = useRef(false); if (visible) none.current = !list.length; // huskes mens arket glir ut
+  if (C.glass && none.current) return (
+    <Sheet visible={visible} onClose={shut} title={titles[overKey ? 'over' : dayKey ? 'day' : mode]} art={IMG.ill.allDone}>
+      <Txt style={{ fontSize: 14, color: C.muted, lineHeight: 20, marginTop: -4, paddingRight: 92 }}>{overKey ? 'Alt får plass på dagen.' : dayKey ? 'Ingen oppgaver å velge her.' : 'Ingenting henger igjen fra før.'}</Txt>
+      <Btn kind="soft" label="Lukk" onPress={shut} style={{ marginTop: 14 }} />
+    </Sheet>
+  );
   return (
-    <Sheet visible={visible} onClose={() => { if (state.carryNote && mode === 'carried') A.clearCarryNote(); nav.close(); }} title={titles[overKey ? 'over' : dayKey ? 'day' : mode]}>
+    <Sheet visible={visible} onClose={shut} title={titles[overKey ? 'over' : dayKey ? 'day' : mode]}>
       <Txt style={{ fontSize: 13, color: C.muted, marginTop: -6, lineHeight: 19 }}>{intro}</Txt>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <Txt w="b" style={{ flex: 1, fontSize: 13 }}>{ids.length} av {list.length} valgt · {fmtDur(min)}</Txt>
@@ -126,6 +135,7 @@ export function PickSheet() {
           <Btn label="Gjort" kind="soft" icon="check" style={{ flex: 1 }} onPress={() => { A.doneMany(ids); done(); }} />
           <Btn label="Slett" kind="soft" icon="trash" style={{ flex: 1 }} onPress={() => { A.deleteMany(ids); done(); }} />
         </View>
+        {dayKey ? <Btn label="Lagre som mal" kind="soft" icon="list" onPress={() => nav.open('savetpl', { ids })} /> : null}
       </View>
     </Sheet>
   );
@@ -168,14 +178,14 @@ export function ResetSheet() {
   return (
     <Sheet visible={visible} onClose={nav.close} title="Nullstill dager">
       <Txt style={{ fontSize: 13, color: C.muted, marginTop: -6, lineHeight: 19 }}>Trykk dagene du vil nullstille. Tallet viser hvor mange oppgaver dagen har. Du kan alltid angre etterpå.</Txt>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+      <Strip>
         <Chip small label="I dag" onPress={() => pick([today])} />
         <Chip small label="I går" onPress={() => pick([addDays(today, -1)])} />
         <Chip small label="Denne uka" onPress={() => pick(weekOf(0))} />
         <Chip small label="Neste uke" onPress={() => pick(weekOf(1))} />
         <Chip small label="Alle før i dag" onPress={() => pick(withTasks.filter(k => k < today))} />
         <Chip small label="Velg ingen" onPress={() => pick([])} />
-      </ScrollView>
+      </Strip>
       <View style={[st.glass, { borderRadius: 20, padding: 10 }]}>
         <View style={{ flexDirection: 'row', marginBottom: 4 }}>
           {['M', 'T', 'O', 'T', 'F', 'L', 'S'].map((l, i) => <Txt key={i} w="b" style={{ flex: 1, textAlign: 'center', fontSize: 10.5, color: C.muted }}>{l}</Txt>)}
@@ -188,9 +198,9 @@ export function ResetSheet() {
               const d = new Date(k + 'T12:00');
               return (
                 <Press key={k} scale={0.94} onPress={() => { haptic('select'); setSure(false); setSel(o => Object.assign({}, o, { [k]: !o[k] })); }} accessibilityLabel={dateLabel(k) + (count[k] ? ', ' + count[k] + ' oppgaver' : '')} accessibilityState={{ selected: on }}
-                  style={{ flex: 1, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? (mode === 'clear' ? C.imp : C.accent) : invert && picked ? C.faint : 'transparent', borderWidth: k === today ? 1.5 : 0, borderColor: C.accent, opacity: k < today && !count[k] ? 0.45 : 1 }}>
+                  style={{ flex: 1, height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? (mode === 'clear' ? C.imp : C.glass ? C.ink : C.accent) : invert && picked ? C.faint : 'transparent', borderWidth: k === today ? 1.5 : 0, borderColor: C.accent, opacity: k < today && !count[k] ? 0.45 : 1 }}>
                   <Txt w={on ? 'x' : 's'} style={{ fontSize: 14, color: on ? '#FFFFFF' : C.text, textDecorationLine: invert && picked ? 'line-through' : 'none' }}>{d.getDate()}</Txt>
-                  {count[k] ? <Txt w="b" style={{ fontSize: 9.5, color: on ? 'rgba(255,255,255,0.85)' : C.muted }}>{count[k]}</Txt> : null}
+                  {count[k] ? <Txt w="b" style={{ fontSize: 9.5, color: on ? (C.glass ? '#FFFFFF' : 'rgba(255,255,255,0.85)') : C.muted }}>{count[k]}</Txt> : null}
                 </Press>
               );
             })}

@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, AppState, Easing, Linking, PanResponder, Platform, Pressable, Share, Text as RNText, UIManager, Vibration, View, useColorScheme, useWindowDimensions } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { AppState, Linking, Platform, Pressable, Share, Text as RNText, UIManager, Vibration, View, useColorScheme } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SplashScreen from 'expo-splash-screen';
@@ -7,6 +7,7 @@ import { useFonts, Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, M
 import { StoreProvider, useStore } from './src/store';
 import { NavProvider, useNav } from './src/nav';
 import { Background, BottomFade } from './src/components/ui';
+import Pages from './src/components/Pages';
 import TabBar from './src/components/TabBar';
 import Toast from './src/components/Toast';
 import DayScreen from './src/screens/DayScreen';
@@ -15,8 +16,10 @@ import FocusScreen from './src/screens/FocusScreen';
 import HabitsScreen from './src/screens/HabitsScreen';
 import StatsScreen from './src/screens/StatsScreen';
 import TaskSheet from './src/sheets/TaskSheet';
-import { EveningSheet, HabitSheet, ProjectSheet, ReviewSheet, SettingsSheet } from './src/sheets/OtherSheets';
+import { HabitSheet, ProjectSheet, SettingsSheet } from './src/sheets/OtherSheets';
 import { FocusDoneSheet, LogTimeSheet, QuickSheet, UpdateSheet, ViewSheet, WhatsNewSheet } from './src/sheets/QuickSheets';
+import { useKeyboard } from './src/native/keyboard';
+import { WrapSheet } from './src/sheets/WrapSheet';
 import { MorningSheet, WeekReviewSheet } from './src/sheets/ReviewSheets';
 import { BlocksSheet, MonthReportSheet, TimeLogSheet } from './src/sheets/TimeSheets';
 import { AccountSheet, BookingSheet, ListsSheet, MailSheet } from './src/sheets/CloudSheets';
@@ -26,7 +29,6 @@ import { getInitialShare, onShare } from './modules/dagplan-share';
 import { hideLive, liveAvailable, showLive } from './modules/dagplan-share/live';
 import { fmtClock as mmssApp } from './src/logic/focus';
 import { CURRENT, checkUpdate, fetchOta } from './src/native/update';
-import { still } from './src/native/motion';
 import { pauseSound, playSfx, playSound, setVolume } from './src/native/sound';
 import { scopeTasks } from './src/logic/week';
 import { ContactSheet, DumpSheet, GotoSheet, PersonSheet, SearchSheet } from './src/sheets/PlusSheets';
@@ -36,10 +38,12 @@ import { C, applyAccent, applyTheme, paletteOf, projHue } from './src/theme';
 import { rememberInsets, syncStyles } from './src/components/ui';
 import Onboarding from './src/screens/Onboarding';
 import Celebrate from './src/components/Celebrate';
-import { TABS } from './src/nav';
 import { bgFor } from './src/assets';
 import { initNotifications, onNotificationOpen, rescheduleAll } from './src/native/notify';
 import { loadEvents } from './src/native/calendar';
+import { useAutoBackup } from './src/native/autobackup';
+import { calMode } from './src/logic/phonecal';
+import { SaveTemplateSheet, TemplateSheet, TemplatesSheet } from './src/sheets/TemplateSheets';
 import { updateWidget } from './src/widget/update';
 import { setHaptics } from './src/native/haptics';
 import { addDays, clock, diffDays, fmtDur, todayKey } from './src/logic/dates';
@@ -54,7 +58,6 @@ const SCREENS = { day: DayScreen, week: WeekScreen, focus: FocusScreen, habits: 
 function Shell() {
   const { state, events, setEvents, A } = useStore();
   const insets = useSafeAreaInsets(); rememberInsets(insets);
-  const winW = useWindowDimensions().width;
   const nav = useNav();
   const scheme = useColorScheme();
   if (state) {
@@ -107,6 +110,7 @@ function Shell() {
 
   // Synk med skyen (bare når du er logget inn)
   useCloud(state, events, A);
+  useAutoBackup(state);
 
   // «Del til Dagplan»: tekst/lenker fra andre apper havner i innboksen
   useEffect(() => {
@@ -183,7 +187,6 @@ function Shell() {
     if (state.settings.sfx !== false && Date.now() - doneAt < 15000) playSfx('gong', 0.8);
     nav.open('focusDone');
   }, [doneAt]);
-  const a = useRef(new Animated.Value(1)).current;
 
   // Fokus kjører videre selv om du er på en annen fane – fullfør når tiden er ute
   const running = state && state.focus && state.focus.running;
@@ -192,24 +195,6 @@ function Shell() {
     const id = setInterval(() => A.focusCheck(), 1000);
     return () => clearInterval(id);
   }, [running]);
-
-  // Sveip mellom faner (vannrett sveip utenfor oppgavekort og vannrette lister)
-  const navRef = useRef(nav); navRef.current = nav;
-  const swipe = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (e, g) => !navRef.current.sheet && Math.abs(g.dx) > 30 && Math.abs(g.dx) > Math.abs(g.dy) * 2.2,
-    onPanResponderRelease: (e, g) => {
-      const n = navRef.current, i = TABS.indexOf(n.tab);
-      if (Math.abs(g.dx) < 60 && Math.abs(g.vx) < 0.5) return;
-      const j = g.dx < 0 ? i + 1 : i - 1;
-      if (j >= 0 && j < TABS.length) n.setTab(TABS[j]);
-    }
-  }), []);
-
-  useEffect(() => {
-    if (still()) { a.setValue(1); return; }
-    a.setValue(0);
-    Animated.timing(a, { toValue: 1, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [nav.tab]);
 
   const onb = state && state.onboarded;
   useEffect(() => { if (onb) initNotifications(); }, [onb]);
@@ -223,17 +208,18 @@ function Shell() {
     else if (d.kind === 'inbox') { nav.setTab('week'); }
     else if (d.kind === 'task' || d.kind === 'alarm') { if (d.date) nav.setDate(d.date); nav.setTab('day'); }
     else if (d.kind === 'focus') nav.setTab('focus');
+    else if (d.kind === 'habit') { nav.close(); nav.setTab('habits'); }
   }), [nav, state]);
 
   useEffect(() => { if (state) setHaptics(state.settings.haptics !== false); }, [state && state.settings.haptics]);
 
-  const calOn = state && state.settings.cal;
+  const calOn = state && state.settings.cal, calPC = state ? calMode(state.settings) : 'off';
   useEffect(() => {
     let alive = true;
-    if (!calOn) { setEvents([]); return; }
-    loadEvents(90).then(ev => { if (alive && ev) setEvents(ev); });
+    if (!calOn) { setEvents([]); if (calPC !== 'off') A.sharePhoneCal([]); return; }
+    loadEvents(90).then(ev => { if (alive && ev) { setEvents(ev); if (calPC !== 'off') A.sharePhoneCal(ev); } });
     return () => { alive = false; };
-  }, [calOn, nav.tick]);
+  }, [calOn, calPC, nav.tick]);
 
   const t = useRef(null);
   useEffect(() => {
@@ -256,25 +242,22 @@ function Shell() {
   // Rutiner lages 14 dager fram. Blar du lenger, lages de fram til dagen du ser på
   useEffect(() => { const n = diffDays(todayKey(), nav.date); if (state && n >= 14) A.fillRepeats(Math.min(n, 370) + 1); }, [nav.date]);
 
-  const Screen = SCREENS[nav.tab] || DayScreen;
+  const kb = useKeyboard();
   if (!state.onboarded) return <View style={{ flex: 1 }}><StatusBar style={C.dark ? 'light' : 'dark'} /><Onboarding /></View>;
   const bgImg = paletteOf(state.settings.palette).img, bgName = (state.settings.bgMode || 'auto') === 'auto' ? bgFor(nav.tab) : state.settings.bgMode;
   return (
-    <View style={{ flex: 1 }} {...swipe.panHandlers}>
+    <View style={{ flex: 1 }}>
       {bgImg ? <Background name={bgName} drift={nav.tab === 'focus' && state.focus.running} /> : <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.bg }} />}
       <StatusBar style={C.dark ? 'light' : 'dark'} />
-      <Animated.View style={{ flex: 1, width: '100%', maxWidth: nav.tab === 'day' || (C.glass && winW >= 760) ? 1180 : 760, alignSelf: 'center', opacity: a, transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [nav.dir * 22, 0] }) }].concat(C.glass ? [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1] }) }] : []) }}>
-        <Screen />
-      </Animated.View>
-      <BottomFade name={bgName} flat={!bgImg} height={Math.max(insets.bottom, 10) + 64 + 40} />
-      <TabBar />
+      <Pages screens={SCREENS} />
+      {kb ? null : <BottomFade name={bgName} flat={!bgImg} height={Math.max(insets.bottom, 10) + 64 + 40} />}
+      {kb ? null : <TabBar />}
       <Toast />
       <TaskSheet />
       <SettingsSheet />
       <HabitSheet />
       <ProjectSheet />
-      <ReviewSheet />
-      <EveningSheet />
+      <WrapSheet />
       <QuickSheet />
       <LogTimeSheet />
       <TimeLogSheet />
@@ -288,6 +271,9 @@ function Shell() {
       <NewDaySheet />
       <SearchSheet />
       <GotoSheet />
+      <TemplatesSheet />
+      <TemplateSheet />
+      <SaveTemplateSheet />
       <DumpSheet />
       <PersonSheet />
       <ContactSheet />

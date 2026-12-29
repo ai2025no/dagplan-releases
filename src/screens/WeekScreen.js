@@ -19,6 +19,8 @@ import { planDay, nextDays } from '../logic/plan';
 import { projectList } from '../logic/model';
 import { addDays, clock, dateLabel, dayTitle, fmtDur, isoWeek, shortDate, todayKey, holiday } from '../logic/dates';
 import { haptic } from '../native/haptics';
+import { useKeyboard } from '../native/keyboard';
+import { LAY, guardSwipe } from '../native/motion';
 
 // Sju kort med to grå knapper hver ble støy: i Glass er de tekst med ikon
 const QUIET = { height: 32, paddingHorizontal: 6, backgroundColor: 'transparent' };
@@ -41,9 +43,9 @@ export default function WeekScreen() {
   const dueN = useMemo(() => followUps(state).filter(x => x.late != null && x.late >= 0).length, [state.people, state.tasks]);
   const [showSomeday, setShowSomeday] = useState(false);
   const projects = useMemo(() => projectList(state), [state]);
-  const bottomPad = Math.max(insets.bottom, 10) + TAB_H + 16;
+  const kb = useKeyboard(), bottomPad = kb ? 6 : Math.max(insets.bottom, 10) + TAB_H + 16;
   const view = state.settings.weekView || 'cards';
-  const anim = () => LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+  const anim = () => LayoutAnimation.configureNext(LAY);
 
   // ---- Flytt mellom dager: hold på en oppgave og dra den til en dag (eller slipp og velg) ----
   const [drag, setDrag] = useState(null);
@@ -101,7 +103,7 @@ export default function WeekScreen() {
           </Press>
         </View>
         <View style={two ? { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' } : null}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -22 }} contentContainerStyle={{ paddingHorizontal: 22 }}><View style={[st.chipBg, { flexDirection: 'row', alignSelf: 'flex-start', padding: 4, borderRadius: 20 }]}>
+        <ScrollView {...guardSwipe} horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -22 }} contentContainerStyle={{ paddingHorizontal: 22 }}><View style={[st.chipBg, { flexDirection: 'row', alignSelf: 'flex-start', padding: 4, borderRadius: 20 }]}>
           {SEG.map(([k, l]) => (
             <Press key={k} onPress={() => { haptic('select'); anim(); setSeg(k); }} style={[{ height: 32, paddingHorizontal: 14, borderRadius: 16, justifyContent: 'center' }, seg === k && st.ink]}>
               {seg === k ? <Sheen r={16} /> : null}
@@ -135,6 +137,17 @@ export default function WeekScreen() {
               </FadeIn>
             ) : <Columns wide={two} left={[0, 1, 2]} gap={14}>{days.map((k, i) => {
               const P = plans[i], over = !P.rest && P.free < 0, sel = target === k;
+              // Tom dag i Glass: én linje. Da rager dagene med innhold, og hele uka får plass.
+              if (C.glass && !P.placed.length) return (
+                <FadeIn key={k} delay={i * 40}>
+                  <Press scale={0.99} onPress={() => { haptic('select'); setTarget(k); }} accessibilityLabel={'Velg ' + dateLabel(k)}
+                    style={[st.glass, { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingLeft: 16, paddingRight: 6, borderRadius: 22, boxShadow: C.shadowRow }, sel && { backgroundColor: C.cardStrong, borderWidth: 1.5, borderColor: C.dark ? '#A79CF0' : '#A99BEA', boxShadow: C.shadowUp }]}>
+                    <Txt w="x" numberOfLines={1} style={{ flex: 1, fontSize: 18, letterSpacing: -0.4 }}>{dayTitle(k)} <Txt style={{ fontSize: 13, letterSpacing: 0, color: C.muted }}>{shortDate(k)}</Txt></Txt>
+                    <Txt w="b" style={{ fontSize: 13, fontVariant: ['tabular-nums'], color: C.muted }}>{P.off ? 'Fri' : P.rest ? (holiday(k) || 'Helg') : fmtDur(P.free) + ' ledig'}</Txt>
+                    <Press onPress={() => { nav.setDate(k); nav.setTab('day'); }} accessibilityRole="button" accessibilityLabel={'Åpne ' + dateLabel(k)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="chevR" size={16} color={C.muted} /></Press>
+                  </Press>
+                </FadeIn>
+              );
               return (
                 <FadeIn key={k} delay={i * 40}>
                   <Glass style={[{ padding: 14, gap: 10 }, C.glass && { padding: 16 }, sel && { borderColor: C.accent, borderWidth: 1.5 }, sel && C.glass && { backgroundColor: C.cardStrong, borderColor: C.dark ? '#A79CF0' : '#A99BEA', boxShadow: C.shadowUp }]}>
@@ -152,13 +165,13 @@ export default function WeekScreen() {
                       </View>
                     </Press>
                     {P.placed.slice(0, 6).map(t => (
-                      <Press key={t.id} scale={0.98} onPress={() => nav.open('task', t.id)} onLongPress={() => startDrag(t, k)} delayLongPress={280}
+                      <Press grow key={t.id} scale={0.98} onPress={() => nav.open('task', t.id)} onLongPress={() => startDrag(t, k)} delayLongPress={280}
                         style={{ flexDirection: 'row', alignItems: 'center', gap: 10, opacity: drag && drag.id === t.id ? 0.35 : 1 }}>
                         <Press onPress={() => { anim(); A.toggleDone(t.id); }} hitSlop={10} accessibilityRole="checkbox" accessibilityLabel={'Merk som gjort: ' + t.title} style={{ width: 20, height: 20, borderRadius: 10, overflow: 'hidden', borderWidth: C.glass ? 1.8 : 2, borderColor: t.done ? C.accent : t.imp ? C.imp : t.project ? projHue(state, t.project).c : C.checkOff, backgroundColor: t.done ? C.accent : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
                           {t.done ? <Icon name="check" size={11} color="#FFFFFF" stroke={3.4} /> : null}
                         </Press>
                         <Txt w="s" numberOfLines={1} style={{ flex: 1, fontSize: C.glass ? 14 : 13.5, color: t.done ? C.muted : C.text, textDecorationLine: t.done ? 'line-through' : 'none' }}>{t.title}</Txt>
-                        {C.glass ? <><Txt style={{ fontSize: 12.5, color: C.muted, fontVariant: ['tabular-nums'] }}>{clock(t.s)}</Txt><Txt w="b" style={{ width: 40, textAlign: 'right', fontSize: 12.5, fontVariant: ['tabular-nums'], color: t.done ? C.muted : C.text }}>{fmtDur(t.len && !t.done ? t.len : t.min)}</Txt></>
+                        {C.glass ? <><Txt style={{ fontSize: 12.5, color: C.muted, fontVariant: ['tabular-nums'] }}>{clock(t.s)}</Txt><Txt w="b" style={{ minWidth: 40, textAlign: 'right', fontSize: 12.5, fontVariant: ['tabular-nums'], color: t.done ? C.muted : C.text }}>{fmtDur(t.len && !t.done ? t.len : t.min)}</Txt></>
                           : <Txt style={{ fontSize: 12, color: C.muted, fontVariant: ['tabular-nums'] }}>{clock(t.s)} · {fmtDur(t.len && !t.done ? t.len : t.min)}</Txt>}
                       </Press>
                     ))}
@@ -199,7 +212,7 @@ export default function WeekScreen() {
             </Press>
             {showSomeday ? someday.map(t => (
               <Glass key={t.id} style={{ padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.glassLo }}>
-                <Press style={{ flex: 1 }} onPress={() => nav.open('task', t.id)}>
+                <Press grow style={{ flex: 1 }} onPress={() => nav.open('task', t.id)}>
                   <Txt w="s" numberOfLines={1} style={{ fontSize: 14, color: C.muted }}>{t.title}</Txt>
                   <Txt style={{ fontSize: 11.5, color: C.muted }}>{fmtDur(t.min)}{t.project ? ' · #' + t.project : ''}</Txt>
                 </Press>
@@ -248,8 +261,8 @@ export default function WeekScreen() {
         </Animated.View>
       ) : null}
 
-      {drag || seg === 'wait' || seg === 'projects' || (seg === 'week' && view === 'ahead') ? null : <Composer dateKey={target} placeholder={seg === 'inbox' ? 'Til innboksen … f.eks. Idé 30 min' : 'Til ' + dayTitle(target).toLowerCase() + ' … f.eks. Rapport 1 t'}
-        onSubmit={txt => { anim(); A.addFromText(txt, seg === 'inbox' ? { inbox: true } : { date: target }); }} />}
+      {drag || seg === 'wait' || seg === 'projects' || (seg === 'week' && view === 'ahead') ? null : <Composer dateKey={target} inbox={seg === 'inbox'} events={events} placeholder={seg === 'inbox' ? 'Til innboksen … f.eks. Idé 30 min' : 'Til ' + dayTitle(target).toLowerCase() + ' … f.eks. Rapport 1 t'}
+        onSubmit={(txt, over) => { anim(); A.addFromText(txt, seg === 'inbox' ? { inbox: true, over } : { date: target, over }); }} />}
     </View>
   );
 }

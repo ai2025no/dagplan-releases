@@ -9,6 +9,8 @@ import { Btn, Chip, Press, Sheet, Stepper, Tile, Txt, st } from '../components/u
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { searchAll } from '../logic/ahead';
+import { suggestTemplates } from '../logic/templates';
+import { TemplateHit } from './TemplateSheets';
 import { parseMany } from '../logic/capture';
 import { followUps } from '../logic/pulse';
 import { clock, dateLabel, dayTitle, fmtDur, todayKey } from '../logic/dates';
@@ -17,6 +19,9 @@ import { speechAvailable, listen } from '../native/speech';
 
 const EASE = LayoutAnimation.Presets.easeInEaseOut;
 const field = () => [st.field, { minHeight: 48, paddingHorizontal: 14, fontFamily: F.m, fontSize: 15, color: C.text }];
+
+/** Treffet i tittelen får aksentfarge, så du ser hvorfor raden er med. */
+const mark = (t, q) => { const i = q ? t.toLowerCase().indexOf(q.toLowerCase()) : -1; return i < 0 ? t : <>{t.slice(0, i)}<Txt w="x" style={{ fontSize: 15, color: C.accentText }}>{t.slice(i, i + q.length)}</Txt>{t.slice(i + q.length)}</>; };
 
 /** Søk i alt: oppgaver, prosjekter, folk, vaner og notater. */
 export function SearchSheet() {
@@ -27,10 +32,11 @@ export function SearchSheet() {
   useEffect(() => { if (visible) setQ(''); }, [visible]);
   const hits = useMemo(() => (!visible ? [] : q.trim() ? searchAll(state, q, 40) : state.tasks.filter(t => !t.repeat && !t.done).sort((a, b) => (b.upd || b.created || 0) - (a.upd || a.created || 0)).slice(0, 5).map(t => ({ type: 'task', id: t.id, title: t.title, date: t.date }))), [visible, q, state.tasks, state.people]);
   const open = hits.filter(h => !h.done), done = hits.filter(h => h.done);
+  const tpls = visible ? suggestTemplates(state, q, 3) : [];
   const Row = h => (
     <Press key={h.type + h.id} scale={0.98} accessibilityLabel={h.title} onPress={() => (h.type === 'habit' ? (nav.close(), nav.setTab('habits')) : nav.open(h.type, h.id))} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 12 }}>
       {h.type === 'person' ? <Initial name={h.title} size={32} /> : <Tile icon={h.type === 'project' ? 'folder' : h.done ? 'check' : 'leaf'} src={h.type === 'task' && !h.done ? actImage(h.title) : null} size={30} color={h.type === 'project' ? projHue(state, h.title).c : C.accent} />}
-      <View style={{ flex: 1 }}><Txt w="b" numberOfLines={1} style={{ fontSize: 15, color: h.done ? C.muted : C.text }}>{h.title}</Txt><Txt style={{ fontSize: 12.5, color: C.muted }}>{h.type === 'project' ? 'Prosjekt' : h.type === 'person' ? 'Person' : h.type === 'habit' ? 'Vane' : (h.done ? 'Gjort' + (h.date ? ' · ' : '') : '') + (h.date ? (Math.abs(new Date(h.date) - Date.now()) < 172800000 ? dayTitle(h.date) : dateLabel(h.date)) : h.done ? '' : 'Innboks')}</Txt></View>
+      <View style={{ flex: 1 }}><Txt w="b" numberOfLines={1} style={{ fontSize: 15, color: h.done ? C.muted : C.text }}>{mark(h.title, C.glass ? q.trim() : '')}</Txt><Txt style={{ fontSize: 12.5, color: C.muted }}>{h.type === 'project' ? 'Prosjekt' : h.type === 'person' ? 'Person' : h.type === 'habit' ? 'Vane' : (h.done ? 'Gjort' + (h.date ? ' · ' : '') : '') + (h.date ? (Math.abs(new Date(h.date) - Date.now()) < 172800000 ? dayTitle(h.date) : dateLabel(h.date)) : h.done ? '' : 'Innboks')}</Txt></View>
       {h.type === 'task' && h.date ? <Chip small label="Vis dagen" onPress={() => { nav.close(); nav.setDate(h.date); nav.setTab('day'); }} /> : null}
     </Press>
   );
@@ -41,9 +47,16 @@ export function SearchSheet() {
         <TextInput autoFocus value={q} onChangeText={setQ} placeholder="Oppgave, prosjekt, navn eller notat" placeholderTextColor={C.placeholder} accessibilityLabel="Søk" returnKeyType="search" style={{ flex: 1, fontFamily: F.m, fontSize: 16, color: C.text, paddingVertical: 0 }} />
         {q ? <Press onPress={() => setQ('')} hitSlop={10} accessibilityLabel="Tøm søket"><Icon name="x" size={16} color={C.muted} /></Press> : null}
       </View>
+      {tpls.length ? <View style={[st.glass, { borderRadius: 22, overflow: 'hidden', paddingVertical: 4 }]}>{tpls.map(x => <TemplateHit key={x.id} hit={x} onPress={() => nav.open('template', { id: x.id, project: x.project, start: x.start })} />)}</View> : null}
       {!q.trim() && open.length ? <Txt w="b" style={{ fontSize: 13, color: C.muted }}>Sist endret</Txt> : null}
       {open.length ? <View style={[st.glass, { borderRadius: 22, overflow: 'hidden', paddingVertical: 4 }]}>{open.map(Row)}</View> : null}
       {done.length ? <><Txt w="b" style={{ fontSize: 13, color: C.muted }}>Gjort før</Txt><View style={[st.glass, { borderRadius: 22, overflow: 'hidden', paddingVertical: 4 }]}>{done.slice(0, 12).map(Row)}</View></> : null}
+      {C.glass && !hits.length ? (
+        <View style={{ alignItems: 'center', gap: 4, paddingVertical: 10 }}>
+          <Txt w="b" style={{ fontSize: 15, textAlign: 'center' }}>{q.trim() ? 'Ingen treff på «' + q.trim() + '»' : 'Ingenting å søke i ennå'}</Txt>
+          <Txt style={{ fontSize: 13, lineHeight: 19, color: C.muted, textAlign: 'center' }}>{q.trim() ? 'Prøv et annet ord, eller lag det som en ny oppgave.' : 'Oppgaver, prosjekter, folk og vaner dukker opp her.'}</Txt>
+        </View>
+      ) : null}
       {q.trim() && !hits.length ? <Btn icon="plus" label={'Lag oppgaven «' + q.trim() + '»'} onPress={() => { A.addFromText(q, { inbox: true }); nav.close(); }} /> : null}
     </Sheet>
   );
@@ -57,6 +70,7 @@ export function GotoSheet() {
   const go = k => { nav.setDate(k); nav.setTab('day'); nav.close(); };
   return (
     <Sheet visible={visible} onClose={nav.close} title="Gå til dag">
+      <Btn label="Søk i alt" kind="soft" icon="search" onPress={() => nav.open('search')} />
       {visible ? <MonthPick value={nav.date} dot={k => state.tasks.some(t => t.date === k && !t.repeat)} onPick={go} /> : null}
       <Btn label="I dag" kind="soft" icon="sun" onPress={() => go(todayKey())} />
     </Sheet>
@@ -69,7 +83,7 @@ export function DumpSheet() {
   const nav = useNav();
   const visible = !!nav.sheet && nav.sheet.kind === 'dump';
   const [text, setText] = useState(''), [drop, setDrop] = useState({}), [to, setTo] = useState('inbox'), [mic, setMic] = useState(false);
-  useEffect(() => { if (visible) { setText(typeof nav.sheet.id === 'string' ? nav.sheet.id : ''); setDrop({}); setTo('inbox'); } }, [visible]);
+  useEffect(() => { if (visible) { const o = nav.sheet.id; setText(typeof o === 'string' ? o : (o && o.text) || ''); setDrop({}); setTo((o && o.to) || 'inbox'); } }, [visible]);
   const items = useMemo(() => (visible && text.trim() ? parseMany(text) : []), [visible, text]);
   const keep = items.filter((p, i) => !drop[i + p.line]);
   const talk = async () => {
@@ -101,7 +115,7 @@ export function DumpSheet() {
       {keep.some(p => !p.date && !p.repeat) ? (
         <View style={{ gap: 8 }}>
           <Txt w="b" style={{ fontSize: 13, color: C.muted }}>De uten dag</Txt>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{[['inbox', 'Innboksen'], [todayKey(), 'I dag'], ['spread', 'Finn dager']].map(([k, l]) => <Chip key={k} label={l} active={to === k} onPress={() => { haptic('select'); setTo(k); }} />)}</View>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{[['inbox', 'Innboksen'], [todayKey(), 'I dag']].concat(to !== 'inbox' && to !== 'spread' && to !== todayKey() ? [[to, dayTitle(to)]] : [], [['spread', 'Finn dager']]).map(([k, l]) => <Chip key={k} label={l} active={to === k} onPress={() => { haptic('select'); setTo(k); }} />)}</View>
         </View>
       ) : null}
       <Btn disabled={!keep.length} icon="check" label={keep.length ? 'Legg inn ' + keep.length : 'Legg inn'} onPress={() => { LayoutAnimation.configureNext(EASE); A.addMany(keep, to); nav.close(); }} />

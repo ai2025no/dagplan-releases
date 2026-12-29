@@ -8,8 +8,8 @@ import { openLink } from '../native/attach';
 import { projectPulse } from '../logic/pulse';
 import { dateLabel, dayTitle, fmtDur, todayKey } from '../logic/dates';
 import { haptic } from '../native/haptics';
+import { LAY as EASE } from '../native/motion';
 
-const EASE = LayoutAnimation.Presets.easeInEaseOut;
 export const STATUSES = [['aktiv', 'Aktivt'], ['pause', 'På pause'], ['ide', 'Idé'], ['ferdig', 'Ferdig']];
 
 /** Toppen av prosjektet: status, neste steg, oppgaver, notat og lenker. */
@@ -32,6 +32,7 @@ export default function ProjectRoom({ name, state, A, nav }) {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {STATUSES.map(([k, l]) => <Chip key={k} small label={l} active={p.status === k} onPress={() => A.setProjectStatus(name, k)} />)}
         {title == null ? <Chip small icon="note" label="Endre navn" onPress={() => setTitle(name)} /> : null}
+        {title == null && ts.some(t => !t.tplId) ? <Chip small icon="list" label="Lagre som mal" onPress={() => nav.open('savetpl', name)} /> : null}
       </View>
       <View style={[st.pearl, { borderRadius: 24, padding: 14, gap: 10, overflow: 'hidden' }]}>
         <Sheen pearl r={24} />

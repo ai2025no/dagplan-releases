@@ -1,4 +1,4 @@
-import { addDays, dkey, diffDays, dow, fromKey, todayKey, weekStart } from './dates';
+import { addDays, dkey, diffDays, dow, fromKey, isoWeek, todayKey, weekStart } from './dates';
 
 const WD = {
   man: 1, mandag: 1, tir: 2, tirsdag: 2, ons: 3, onsdag: 3, tor: 4, torsdag: 4,
@@ -23,6 +23,70 @@ function mkDate(base, d, m, y) {
   return null;
 }
 
+// Skrivefeil og dialekt for ukedager og «i morgen». Bare ord som ikke betyr noe annet.
+const DAYFIX = [[/månda[gn]?|mandg|madnag|manadg/, 'mandag'], [/t[iy]sda[gn]|tirsdg|trisdag/, 'tirsdag'], [/onsdg|ondsag/, 'onsdag'], [/torsdg|trosdag|tosdag/, 'torsdag'], [/fredg|feradg|frdag/, 'fredag'], [/laurda[gn]|lørdg|lordag/, 'lørdag'], [/sunda[gn]|søndg|sondag/, 'søndag']];
+const DAYFIX_RE = DAYFIX.map(([re, d]) => [new RegExp('\\s(?:' + re.source + ')(?=[\\s,])', 'gi'), ' ' + d]);
+// «på fredagen», «på lørda'n»: bestemt form er bare en dag etter «på» («planlegge lørdagen» handler om lørdagen)
+const PAA_RE = /\spå\s+(m[aå]n|t[iy]rs|t[iy]s|ons|tors|fre|lør|laur|søn|sun)da(?:gen|g|'?n)?(?=[\s,])/gi;
+const PAA = { man: 'mandag', 'mån': 'mandag', tirs: 'tirsdag', tyrs: 'tirsdag', tis: 'tirsdag', tys: 'tirsdag', ons: 'onsdag', tors: 'torsdag', fre: 'fredag', 'lør': 'lørdag', laur: 'lørdag', 'søn': 'søndag', sun: 'søndag' };
+const FULL_RE = '(?:mandag|tirsdag|onsdag|torsdag|fredag|lørdag|søndag)';
+// «Middag med Tor fredag» og «hva gjør man tirsdag»: her er Tor et navn og «man» et vanlig ord, ikke ukedager
+const NAME_RE = [new RegExp('(?<!\\s(?:hver|annenhver|' + WD_RE.slice(1, -1) + ')\\s*(?:,|og|\\+)?)\\s(tor|man)(?=\\s+' + FULL_RE + '[\\s,])', 'gi'),
+  new RegExp('(?<=\\S)(?<!\\s(?:hver|annenhver|[Mm]an|[Tt]ir|[Oo]ns|' + FULL_RE + ')\\s*(?:,|og|\\+)?)\\s(Tor)(?=\\s*(?:,|og|\\+|\\s)\\s*' + WD_RE + '[\\s,])', 'g')];
+const TOM_RE = /\si\s*(?:morra|mårra|mårån|morgån|mårgå|morn|moro(?=\s*(?:$|kl|\d))|mogen|morgn|moregn|morgne|morge|morga|imorgen)(?=\s)/gi;
+const TALL = { ett: 1, en: 1, to: 2, tre: 3, fire: 4, fem: 5, seks: 6, sju: 7, syv: 7, 'åtte': 8, ni: 9, ti: 10, elleve: 11, tolv: 12, tretten: 13, fjorten: 14, femten: 15, seksten: 16, sytten: 17, atten: 18, nitten: 19, tjue: 20, tjueen: 21, tjueett: 21, tjueto: 22, tjuetre: 23 };
+const MINTALL = { ti: 10, kvart: 15, femten: 15, tjue: 20, tjuefem: 25, tretti: 30, 'førti': 40, 'førtifem': 45, femti: 50 };
+const ORDEN = { 'første': 1, andre: 2, tredje: 3, fjerde: 4, femte: 5, tiende: 10, femtende: 15, tjuende: 20, tjuefemte: 25, siste: 31 };
+const keys = o => Object.keys(o).sort((a, b) => b.length - a.length).join('|');
+
+/** Gjør dialekt, skrivefeil og tale-til-tekst om til former tolkningen kjenner. */
+function tidy(t, base, hold) {
+  let s = t.replace(/^\s*(?:(?:kan\s+du\s+)?minn(?:e)?\s+meg\s+på\s+(?:å\s+)?|husk\s+(?:på\s+)?å\s+)/i, ' ');
+  DAYFIX_RE.forEach(([re, d]) => { s = s.replace(re, d); });
+  s = s.replace(PAA_RE, (m, w) => ' ' + PAA[w.toLowerCase()]);
+  NAME_RE.forEach(re => { s = s.replace(re, (m, w) => { hold.push(w); return ' \u0001' + (hold.length - 1) + '\u0001'; }); });
+  s = s.replace(TOM_RE, ' i morgen');
+  s = s.replace(/\s(?:senere|seinere)\s+i\s*dag(?=\s)/i, ' i dag');
+  // Sier teksten at det er tidlig, blir «kl 5» stående som 05. Ellers er 1–6 ettermiddag, og med «kveld» også 7–11.
+  const early = /\s(?:tidlig|natt\S*|vekk\S*|vekke\S*|alarm|stå\s+opp|fly|flyet|morgen(?!\s*mat)\S+|om\s+morgenen)(?=\s)/i.test(s) || /(?<!\si)\s+morgen(?:en)?\s*$/i.test(s);
+  const late = !early && /\s(?:kveld|kvelden|ettermiddag|ettermiddagen)(?=\s)/i.test(s);
+  const up = v => (v >= 1 && ((v <= 6 && !early) || (v < 12 && late)) ? v + 12 : v), KL = '(?:kl\\.?|klokka|klokken)';
+  // «klokka ti over ni», «kl fem på halv ni»
+  s = s.replace(new RegExp('\\s' + KL + '\\s+(fem|ti|tjue|5|10|20)\\s+(over|på)\\s+(halv\\s+)?(' + keys(TALL) + '|\\d{1,2})(?=\\s)', 'i'), (m, n, w, half, h) => {
+    const v = up(TALL[h.toLowerCase()] || +h), a = v * 60 - (half ? 30 : 0) + (w.toLowerCase() === 'på' ? -1 : 1) * ({ fem: 5, ti: 10, tjue: 20 }[n.toLowerCase()] || +n);
+    return a >= 0 && a < 1440 ? ' kl ' + Math.floor(a / 60) + ':' + String(a % 60).padStart(2, '0') : m;
+  });
+  // «klokka ni», «klokken fjorten tretti» (men ikke «sette klokka to timer fram»)
+  s = s.replace(new RegExp('\\s(kl\\.?|klokka|klokken)\\s+(' + keys(TALL) + ')(?:\\s+(?:og\\s+)?(' + keys(MINTALL) + '|null\\s+null))?(?=\\s)(?!\\s+(?:over|på\\s+(?:halv|\\d)|time|timer|minutt|minutter|min|tusen|hundre|kroner|kr|ganger)\\s)', 'i'), (m, k, h, mi) =>
+    ' kl ' + up(TALL[h.toLowerCase()]) + (mi && MINTALL[mi.toLowerCase()] ? ':' + MINTALL[mi.toLowerCase()] : ':00'));
+  // «kl 5» og «kl 2-4» er ettermiddag når det ikke står noe annet
+  s = s.replace(new RegExp('\\s' + KL + '\\s*([1-5])(\\s*(?:-|–|til)\\s*)([2-7])(?=\\s)', 'i'), (m, a, j, b) => (early || +b <= +a ? m : ' kl ' + (+a + 12) + j + (+b + 12)));
+  s = s.replace(/\s(?:kl\.?|klokka|klokken)\s*(\d{1,2})(?=\s*(?:$|\s))(?!\s*(?:-|–|til\s+(?:kl\.?\s*)?\d))/i, (m, h) => (h[0] !== '0' && +h >= 1 && +h <= (late ? 11 : 5) ? ' kl ' + up(+h) : m));
+  // «før kl 18» er en grense, ikke når du starter. Den blir stående i tittelen. Uten «kl» bare når tallet ikke hører til noe annet («før 3 dager»).
+  s = s.replace(new RegExp('\\s(?:før|innen|senest)\\s+(?:kl\\.?\\s*|klokka\\s+|klokken\\s+)(\\d{1,2}(?:[:.]\\d{2})?)(?=\\s)|\\sfør\\s+(\\d{1,2}(?:[:.]\\d{2})?)(?=\\s*(?:$|[#!,]|(?:på\\s+)?' + FULL_RE + '\\s|i\\s*(?:dag|kveld|morgen|overmorgen)\\s))', 'gi'), (m, a, b) => { if (parseInt(a || b, 10) > 24) return m; hold.push('før kl ' + (a || b)); return ' \u0001' + (hold.length - 1) + '\u0001'; });
+  s = s.replace(/\s(?:tre\s+kvarter)(?=\s)/i, ' 45 min');
+  s = s.replace(/\stil\s+i\s+(morgen|overmorgen)(?=\s)/i, ' innen i $1');
+  s = s.replace(/\si\s*morgen\s+(tidlig|kveld|ettermiddag|formiddag)(?=\s)/i, (m, w) => (/\s(?:kl\.?|klokka|klokken|kvart\s+(?:over|på)|halv)\s*\d|\s\d{1,2}[:.]\d{2}\s|\s\d{1,2}\s*[-–]\s*\d/i.test(s) ? ' i morgen' : ' i morgen kl ' + { tidlig: '08:00', formiddag: '10:00', ettermiddag: '14:00', kveld: '19:00' }[w.toLowerCase()]));
+  // «den første hver måned»
+  s = s.replace(new RegExp('\\s(?:den\\s+)?(' + keys(ORDEN) + ')\\s+(?:dag(?:en)?\\s+)?(?:i\\s+)?hver\\s+måned(?=\\s)', 'i'), (m, o) => ' hver måned den ' + ORDEN[o.toLowerCase()] + '.');
+  // «innen 15.»: neste gang den datoen kommer
+  s = s.replace(/\s(innen|frist|senest)\s+(?:den\s+)?(\d{1,2})\.?(?=\s*(?:$|[#!]))/i, (m, w, d) => { const k = nextDay(base, +d); return k ? ' innen ' + fromKey(k).getDate() + '. ' + MONTHS[fromKey(k).getMonth()] + ' ' + fromKey(k).getFullYear() : m; });
+  // «tirsdag den 5.»: dagtallet bestemmer
+  // Uten «den» bare når tallet ikke teller noe annet («mandag 5. etasje»)
+  s = s.replace(new RegExp('\\s(?:på\\s+)?' + WD_RE + '\\s+(den\\s+)?(\\d{1,2})\\.(?!\\d)(?!\\s*' + MON_RE + ')(?=\\s)(\\s*(?:$|[#!\\d]|(?:kl\\.?|klokka|klokken|fra|med|hos|halv|kvart)\\s))?', 'i'), (m, w, den, d, mo, end) => { if (!den && end === undefined) return m; const k = nextDay(base, +d, WD[w.toLowerCase()]); return k ? ' ' + fromKey(k).getDate() + '. ' + MONTHS[fromKey(k).getMonth()] + ' ' + fromKey(k).getFullYear() + (end || '') : m; });
+  // «siste fredag i måneden»
+  s = s.replace(new RegExp('\\s(?:på\\s+)?siste\\s+' + WD_RE + '\\s+i\\s+(?:måneden|mnd)(?=\\s)', 'i'), (m, w) => { let k = lastDow(base, WD[w.toLowerCase()]); if (k < base) k = lastDow(addMonths(base.slice(0, 8) + '01', 1), WD[w.toLowerCase()]); const x = fromKey(k); return ' ' + x.getDate() + '. ' + MONTHS[x.getMonth()] + ' ' + x.getFullYear(); });
+  return s;
+}
+/** Neste dato med dagtall d (og ukedag wd når den er oppgitt og stemmer innen et år). */
+function nextDay(base, d, wd) {
+  if (!(d >= 1 && d <= 31)) return null;
+  let first = null;
+  for (let i = 0; i < 370; i++) { const k = addDays(base, i); if (fromKey(k).getDate() !== d) continue; if (!first) first = k; if (wd == null || dow(k) === wd) return i > 62 ? first : k; }
+  return first;
+}
+function lastDow(k, wd) { const x = fromKey(k), e = new Date(x.getFullYear(), x.getMonth() + 1, 0); while (e.getDay() !== wd) e.setDate(e.getDate() - 1); return dkey(e); }
+
 /**
  * Tolker en hurtigoppgave.
  * «Tilbud 2T #Salg !», «Ring Per 15M kl14», «Trening 45 minutter i morgen», «Møte 10–11:30 fredag»,
@@ -30,7 +94,8 @@ function mkDate(base, d, m, y) {
  */
 export function parseTask(text, baseKey, nowRef) {
   const base = baseKey || todayKey();
-  let s = ' ' + String(text || '').replace(/\s+/g, ' ').trim() + ' ';
+  const hold = [];
+  let s = tidy(' ' + String(text || '').replace(/\u0001/g, '').replace(/\s+/g, ' ').trim() + ' ', base, hold);
   let dueNext = false;
   let repeat = null, date, due = null, at = null, min = null, inbox = false, imp = false;
   const eat = (re, fn) => { s = s.replace(re, (...a) => { const r = fn(...a); return r === false ? a[0] : ' '; }); };
@@ -53,10 +118,18 @@ export function parseTask(text, baseKey, nowRef) {
     if (dows.length > 1) repeat.dows = dows;
     if (k.toLowerCase() !== 'hver') { repeat.every = 2; repeat.from = weekStart(nextDow(base, dows[0])); }
   });
+  // «styrke man ons fre»: to eller flere dager på rad er en fast ukerytme
+  eat(new RegExp('\\s' + WD_RE + '((?:\\s*(?:,|og|\\+|\\s)\\s*' + WD_RE + ')+)(?=\\s*(?:$|\\s(?:kl|klokka|\\d|#|!|fra|en|halv|et)))', 'i'), (m, a, more) => {
+    if (repeat) return false;
+    const all = [a].concat(more.toLowerCase().match(new RegExp(WD_RE, 'g')) || []).map(x => WD[x.toLowerCase()]), dows = all.filter((x, i) => all.indexOf(x) === i);
+    if (dows.length < 2) return false;
+    repeat = { kind: 'weekly', dow: dows[0], dows };
+  });
   // «trening tirsdag og torsdag» uten «hver»: to faste dager i uka
   eat(new RegExp('\\s(mandag|tirsdag|onsdag|torsdag|fredag|lørdag|søndag|tir|ons|tor)\\s*(?:,|og|\\+)\\s*(mandag|tirsdag|onsdag|torsdag|fredag|lørdag|søndag|tir|ons|tor|fre)(?=\\s)', 'i'), (m, a, b) => { if (repeat) return false; const x = WD[a.toLowerCase()], y = WD[b.toLowerCase()]; if (x === y) return false; repeat = { kind: 'weekly', dow: x, dows: [x, y] }; });
   eat(/\s(annenhver|annen\s?hver|hver\s+andre|hver)\s+uke(?=\s)/i, (m, k) => { repeat = { kind: 'weekly', dow: dow(base) }; if (k.toLowerCase() !== 'hver') { repeat.every = 2; repeat.from = weekStart(base); } });
   eat(/\s(?:(?:den\s+)?(\d{1,2})\.?\s+(?:i\s+)?hver\s+måned|(?:hver\s+måned|månedlig)(?:\s+den)?\s+(\d{1,2})\.?(?!\s*(?:-|–|\d|m\s|min|t\s|time|kr|jan|feb|mar|apr|mai|jun|jul|aug|sep|okt|nov|des)|\s+(?:minutt|time))|hver\s+(\d{1,2})\.\s+i\s+måneden)(?=\s)/i, (m, a, b, c) => { const d = +(a || b || c); if (!(d >= 1 && d <= 31)) return false; repeat = { kind: 'monthly', day: d }; return undefined; });
+  eat(/\s(?:hver\s+([2-9]|1[0-2])\.?|(annenhver))\s+måned(?:\s+den\s+(\d{1,2})\.?)?(?=\s)/i, (m, n, a, d) => { repeat = { kind: 'monthly', day: +d >= 1 && +d <= 31 ? +d : fromKey(base).getDate(), every: a ? 2 : +n, from: base }; });
   if (!repeat) eat(/\s(?:hver\s+måned|månedlig)(?=\s)/i, () => { repeat = { kind: 'monthly', day: fromKey(base).getDate() }; });
 
   // ---- Vanlige vendinger ----
@@ -101,6 +174,8 @@ export function parseTask(text, baseKey, nowRef) {
     return setDate(w[0] === 'd' ? addDays(base, c) : w[0] === 'u' ? addDays(base, c * 7) : addMonths(base, c));
   });
   eat(/\s(?:i|til)\s+(?:helga|helgen|helg)(?=\s)/i, () => setDate(dow(base) === 0 ? base : nextDow(base, 6)));
+  // «uke 3»: mandag i den uka når den kommer det neste halvåret. «Timeliste uke 51» i uke 53 er den som var, og «rapport for uke 2» handler om uka: de blir stående.
+  if (/\suke\s+\d{1,2}\s*(?:$|[#!]|\d+\s*(?:m|t))/i.test(s)) eat(/(?<!\s(?:for|om|fra|til|etter|før|hver))\s(?:i\s+)?uke\s+(\d{1,2})(?=\s)/i, (m, n) => { if (!(+n >= 1 && +n <= 53)) return false; let k = weekStart(base); for (let i = 0; i < 26; i++, k = addDays(k, 7)) if (isoWeek(fromKey(k)) === +n) return k < base ? false : setDate(k); return false; });
   eat(/\sneste\s+uke(?=\s)/i, () => setDate(addDays(weekStart(base), 7)));
   eat(new RegExp('\\s(?:neste|førstkommende)\\s+' + WD_RE + '(?=\\s)', 'i'), (m, w) => { const k = nextDow(base, WD[w.toLowerCase()]); return setDate(k === base ? addDays(k, 7) : k); });
   eat(/\si\s+overmorgen(?=\s)/i, () => setDate(addDays(base, 2)));
@@ -169,14 +244,15 @@ export function parseTask(text, baseKey, nowRef) {
   while (rest.length > 1 && (/^(?:og|,|–|-)$/i.test(rest[rest.length - 1]) || (repeat && date && /^fra$/i.test(rest[rest.length - 1])))) rest.pop();
   if (dueNext && date) { due = date; date = undefined; }
   if (min != null) min = min <= 0 ? null : Math.min(600, min);
-  return { title: rest.join(' '), min, project, imp, at, date, inbox, repeat, due, zone };
+  const title = rest.join(' ').replace(/\u0001(\d+)\u0001/g, (m, i) => hold[+i]);
+  return { title, min, project, imp, at, date, inbox, repeat, due, zone };
 }
 
 export function repeatLabel(r) {
   if (!r) return '';
   if (r.kind === 'daily') return r.every === 2 ? 'annenhver dag' : r.every > 2 ? 'hver ' + r.every + '. dag' : 'hver dag';
   if (r.kind === 'weekdays') return 'hverdager';
-  if (r.kind === 'monthly') return 'hver måned den ' + r.day + '.';
+  if (r.kind === 'monthly') return (r.every > 1 ? (r.every === 2 ? 'annenhver' : 'hver ' + r.every + '.') : 'hver') + ' måned den ' + r.day + '.';
   if (r.kind === 'weekly') {
     const ds = r.dows || [r.dow];
     const names = ds.length > 1 ? ds.slice().sort((a, b) => (a + 6) % 7 - (b + 6) % 7).map(d => WD_FULL[d].slice(0, 3)).join(', ') : WD_FULL[ds[0]];
@@ -191,6 +267,7 @@ export function repeatMatches(r, key) {
   if (r.kind === 'daily') return r.every > 1 && r.from ? diffDays(r.from, key) % r.every === 0 : true;
   if (r.kind === 'weekdays') return d >= 1 && d <= 5;
   if (r.kind === 'monthly') {
+    if (r.every > 1 && r.from) { const a = fromKey(r.from), b = fromKey(key), n = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth(); if (n < 0 || n % r.every) return false; }
     const x = fromKey(key), last = new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate();
     return x.getDate() === Math.min(r.day, last);
   }

@@ -1,15 +1,20 @@
 // Dagplan på PC: samme plan som telefonen, via skyen. Bruker den samme planleggingsmotoren som appen.
 import * as Cloud from './cloud-web';
-import { applyOrder, habitDone, habitOn, habitTarget, planDay, visibleOrder } from '../src/logic/plan';
+import { applyOrder, habitDone, habitOn, habitSlots, habitTarget, isMulti, planDay, visibleOrder } from '../src/logic/plan';
+import { setSlot, tickHabit } from '../src/logic/habits';
+import { calEvents, setCalShare } from '../src/logic/phonecal';
+import { findTemplate, planTemplate, putTemplate, suggestTemplates, templateFrom, templateSource } from '../src/logic/templates';
 import { byNeed, distributeInbox, emptyState, ensureRepeats, habitStreak, makeTask, migrate, projName } from '../src/logic/model';
 import { parseTask, repeatLabel } from '../src/logic/parse';
 import { merge, rebase, stamp } from '../src/logic/merge';
 import { projHue } from '../src/theme';
 import { estimateFor } from '../src/logic/learn';
+import { suggestSetup } from './pc-suggest';
+import { parseMany } from '../src/logic/capture';
 import { backlog, pausePlan, scopeTasks, spreadTasks, unpausePlan } from '../src/logic/week';
 import { makeDigest } from '../src/logic/digest';
-import { actIc, esc, ic, plural, sv } from './pc-ui';
-import { hitRows, inboxOf, searchHits, viewClean, viewHelp, viewProject, viewProjects, viewSearch, viewSettings, viewStats, viewWeek } from './pc-views';
+import { actIc, allDayLine, esc, ic, plural, sv } from './pc-ui';
+import { hitRows, inboxOf, searchHits, viewClean, viewHelp, viewSaveTpl, viewTemplate, viewTemplates, viewProject, viewProjects, viewSearch, viewSettings, viewStats, viewWeek } from './pc-views';
 import { DAYN, MON, addDays, clock, fmtDur, fromKey, isoWeek, shortDate, todayKey, uid, weekStart } from '../src/logic/dates';
 
 const $ = s => document.querySelector(s);
@@ -103,7 +108,9 @@ const without = (s, ids) => { const skip = {}; s.tasks.forEach(t => { if (t.tplI
 const dayWord = k => (k == null ? 'innboksen' : k === todayKey() ? 'i dag' : k === addDays(todayKey(), 1) ? 'i morgen' : DAYN[fromKey(k).getDay()] + ' ' + fromKey(k).getDate() + '.');
 /** Planen for en dag. Fokus på PC-en regnes med, så oppgaven du holder på med ligger nå. */
 function withFocus(s) { return focus && focus.endAt ? Object.assign({}, s, { focus: { running: true, mode: 'focus', taskId: focus.id, len: focus.total / 60, endAt: focus.endAt, remain: focus.left } }) : s; }
-const plan = k => planDay(withFocus(S), k, {});
+/** Telefonens avtaler (når det er slått på) er opptatt tid også her. */
+const cal = () => ({ events: calEvents(S) });
+const plan = k => planDay(withFocus(S), k, cal());
 
 // ---------- Visning ----------
 function paintStatus() { const el = $('#status'); if (el) el.textContent = status; }
@@ -144,8 +151,8 @@ function rowTask(t, P) {
 }
 function rowFixed(f) {
   const label = { event: 'Kalender', lunch: 'Lunsj', block: 'Tidsblokk', habit: 'Vane', carry: 'Fortsetter', break: 'Pause' }[f.type] || '';
-  return `<div class="row fixed t-${f.type}"><div class="time">${clock(f.s)}<span>${clock(f.e)}</span></div>${ic({ event: 'calendar', lunch: 'lunch', block: 'lock', habit: 'calcheck', break: 'coffee' }[f.type] || 'clock', 28)}
-    <div class="body"><div class="title">${esc(f.title || label)}</div>${f.title && f.title !== label ? `<div class="meta">${label}</div>` : ''}</div></div>`;
+  return `<div class="row fixed t-${f.type} ${f.type === 'habit' && f.done ? 'done' : ''}"><div class="time">${clock(f.s)}<span>${clock(f.e)}</span></div>${ic({ event: 'calendar', lunch: 'lunch', block: 'lock', habit: 'calcheck', break: 'coffee' }[f.type] || 'clock', 28)}
+    <div class="body"><div class="title">${esc(f.title || label)}</div>${f.title && f.title !== label ? `<div class="meta">${label}${f.of ? ' · ' + f.n + ' av ' + f.of : ''}</div>` : ''}</div>${f.slot ? `<button class="check" data-a="slot" data-id="${f.id}" data-k="${f.slot}" aria-label="${esc(f.title)} ${clock(f.s)}" aria-pressed="${!!f.done}">${f.done ? ic('done', 30) : ''}</button>` : ''}</div>`;
 }
 
 function viewDay() {
@@ -177,7 +184,7 @@ function viewDay() {
       <div><b class="${P.free < 0 ? 'neg' : ''}">${P.free < 0 ? '−' + fmtDur(-P.free) : fmtDur(P.free)}</b><span>${P.free < 0 ? 'for mye' : 'ledig'}</span></div>
       <div class="bar"><i style="width:${pct}%;${P.free < 0 ? 'background:var(--imp)' : ''}"></i></div>
     </div>
-    ${viewOss()}
+    ${viewOss()}${allDayLine(P)}
     <div class="list" data-drop="${day}">${rows.length ? rows.map(r => r.h).join('') : '<div class="empty"><img src="../img/ill/empty-day.webp" width="170" alt=""><b>Ingenting planlagt</b><span>Dra noe inn fra innboksen, eller trykk N og skriv.</span></div>'}</div>
   </section>`;
 }
@@ -272,7 +279,7 @@ function viewSide() {
     const hs = (S.habits || []).filter(h => habitOn(h, day));
     body = hs.length ? hs.map(h => { const n = (h.log || {})[day] || 0, g = habitTarget(h, day), dn = habitDone(h, day), st = habitStreak(h);
       return `<div class="irow ${dn ? 'done' : ''}"><button class="check" data-a="habit" data-id="${h.id}" aria-label="${esc(h.name)}">${dn ? ic('done', 30) : ''}</button>
-        <div class="body"><div class="title">${esc(h.name)}</div><div class="meta">${[g > 1 ? n + ' av ' + g + (h.unit ? ' ' + esc(h.unit) : '') : '', st > 1 ? st + ' dager på rad' : ''].filter(Boolean).join(' · ') || 'I dag'}</div></div></div>`; }).join('')
+        <div class="body"><div class="title">${esc(h.name)}</div><div class="meta">${[g > 1 ? n + ' av ' + g + (h.unit ? ' ' + esc(h.unit) : '') : '', st > 1 ? st + ' dager på rad' : ''].filter(Boolean).join(' · ') || 'I dag'}</div>${isMulti(h) ? `<div class="slots">${habitSlots(h, day).map(x => `<button data-a="slot" data-id="${h.id}" data-k="${x.id}" class="${x.done ? 'on' : ''}" aria-pressed="${x.done}" aria-label="${esc(h.name)} ${clock(x.at)}">${x.done ? sv('check', 13) : ''}${clock(x.at)}</button>`).join('')}</div>` : ''}</div></div>`; }).join('')
       : '<div class="empty"><b>Ingen vaner denne dagen</b></div>';
   } else {
     if (lists === null) body = '<div class="empty">Henter lister …</div>';
@@ -375,7 +382,7 @@ function viewModal() {
   if (!modal) return '';
   const m = modal, t = m.k === 'edit' ? task(m.id) : null;
   if (m.k === 'edit' && !t) { modal = null; return ''; } // slettet på telefonen imens
-  return `<div class="modal ${m.k === 'search' ? 'top0' : ''}" data-a="close">${m.k === 'edit' ? viewEdit(t) : m.k === 'project' ? viewProject(S, m.name) : m.k === 'search' ? viewSearch() : m.k === 'clean' ? viewClean(S, day) : m.k === 'help' ? viewHelp() : viewSettings(S, L, (Cloud.user() || {}).email)}</div>`;
+  return `<div class="modal ${m.k === 'search' ? 'top0' : ''}" data-a="close">${m.k === 'edit' ? viewEdit(t) : m.k === 'project' ? viewProject(S, m.name) : m.k === 'search' ? viewSearch() : m.k === 'clean' ? viewClean(S, day) : m.k === 'help' ? viewHelp() : m.k === 'templates' ? viewTemplates(S) : m.k === 'template' ? viewTemplate(S, m, planTemplate(S, findTemplate(S, m.id) || { tasks: [] }, { start: m.start, project: m.project, spread: m.spread, skip: m.skip, opts: cal() })) : m.k === 'savetpl' ? viewSaveTpl(S, m, templateSource(S, m.name)) : viewSettings(S, L, (Cloud.user() || {}).email)}</div>`;
 }
 const openModal = m => { modal = m; render(); const i = $(m.k === 'search' ? '#q' : '.dlg input:not([type=date]), .dlg button:not(.x)'); if (i) i.focus({ preventScroll: true }); if (m.k === 'search') paintHits(); };
 
@@ -439,14 +446,16 @@ const COMMANDS = () => [
   { icon: 'folder', label: 'Vis prosjekter', key: '3', run: () => { view = 'projects'; } },
   { icon: 'chart', label: 'Vis innsikt', words: 'statistikk tall', key: '4', run: () => { view = 'stats'; } },
   { icon: 'sparkle', label: 'Rydd dagen', words: 'tøm slett flytt innboks start på nytt', key: 'R', run: () => { view = 'day'; modal = { k: 'clean' }; } },
+  { icon: 'list', label: 'Maler', words: 'mal sett inn ny kunde ny nettside', sub: 'faste steg fra en startdato', run: () => { modal = { k: 'templates' }; } },
   { icon: 'calcheck', label: 'Gå til i dag', key: 'T', run: () => { view = 'day'; day = todayKey(); } },
   { icon: 'list', label: 'Hurtigtaster', words: 'hjelp tastatur', key: '?', run: () => { modal = { k: 'help' }; } },
   { icon: 'settings', label: 'Innstillinger', words: 'mørk lys arbeidstid lunsj tema logg ut', run: () => { modal = { k: 'settings' }; } }];
-function paintHits() { const q = $('#q'); if (!q) return; hits = searchHits(S, q.value, COMMANDS()); modal.sel = Math.max(0, Math.min(hits.length - 1, modal.sel || 0)); $('#hits').innerHTML = hitRows(hits, modal.sel); q.setAttribute('aria-activedescendant', 'hit' + modal.sel); const on = $('.hit.on'); if (on) on.scrollIntoView({ block: 'nearest' }); }
+function paintHits() { const q = $('#q'); if (!q) return; hits = searchHits(S, q.value, COMMANDS(), suggestTemplates(S, q.value, 2)); modal.sel = Math.max(0, Math.min(hits.length - 1, modal.sel || 0)); $('#hits').innerHTML = hitRows(hits, modal.sel); q.setAttribute('aria-activedescendant', 'hit' + modal.sel); const on = $('.hit.on'); if (on) on.scrollIntoView({ block: 'nearest' }); }
 function runHit(i) {
   const h = hits[i], q = $('#q').value; if (!h) return;
   modal = null;
   if (h.kind === 'task') { const t = task(h.id); if (t && t.date) { day = t.date; if (view !== 'week') view = 'day'; } openEdit(h.id); return; }
+  if (h.kind === 'template') { openTpl(h.id, h); return; }
   if (h.kind === 'project') { view = 'projects'; openModal({ k: 'project', name: h.id }); return; }
   if (h.kind === 'new') { render(); addText(q, day); return; }
   h.run(); if (modal) openModal(modal); else render();
@@ -458,7 +467,7 @@ function smart(k) {
   undoable(s => Object.assign({}, s, { days: Object.assign({}, s.days, { [k]: Object.assign({}, (s.days || {})[k], { smart: on }) }) }), on ? 'Dagen er lagt opp: viktig og frister først' : 'Smart-plan er av');
 }
 const freeFocus = ids => { if (focus && ids.includes(focus.id)) stopFocus(false); };
-function spread(ids, from) { const r = spreadTasks(S, ids, from, 7, {}); undoable(() => r.state, plural(r.moved, 'oppgave', 'oppgaver') + ' fordelt' + (r.inbox ? ' · ' + r.inbox + ' fikk ikke plass og ligger i innboksen' : '')); }
+function spread(ids, from) { const r = spreadTasks(S, ids, from, 7, cal()); undoable(() => r.state, plural(r.moved, 'oppgave', 'oppgaver') + ' fordelt' + (r.inbox ? ' · ' + r.inbox + ' fikk ikke plass og ligger i innboksen' : '')); }
 function clean(m) {
   const all = S.tasks.filter(t => t.date === day && !t.repeat), P = plan(day).placed.map(t => t.id), ids = (m === 'all' ? all : all.filter(t => !t.done)).map(t => t.id).sort((a, b) => P.indexOf(a) - P.indexOf(b)), nx = addDays(day, 1), n = plural(ids.length, 'oppgave', 'oppgaver');
   modal = null; if (!ids.length) { render(); return; }
@@ -487,6 +496,15 @@ function late(m) {
     return Object.assign({}, t, moved(t, m === 'today' ? t0 : null, base + i), m === 'today' ? { carriedFrom: t.date, hist: (t.hist || []).concat([t.date]).slice(-30) } : {}); }) }), plural(ids.length, 'oppgave', 'oppgaver') + (m === 'today' ? ' lagt øverst i dag' : ' lagt i innboksen'));
 }
 
+// ---------- Maler ----------
+const openTpl = (id, o) => { const t = findTemplate(S, id); if (t) openModal({ k: 'template', id, start: (o && o.start) || (day >= todayKey() ? day : todayKey()), project: (o && o.project) || '', spread: false, skip: [] }); };
+function insertTpl() {
+  const m = modal, t = findTemplate(S, m.id), r = planTemplate(S, t, { start: m.start, project: m.project, spread: m.spread, skip: m.skip, opts: cal() });
+  modal = null; if (!r.tasks.length) { render(); return; }
+  if (r.project) view = 'projects';
+  undoable(() => r.state, t.name + ': ' + r.tasks.length + ' steg lagt inn');
+}
+
 // ---------- Handlinger ----------
 async function loadLists() { try { lists = await Cloud.lists(); } catch (e) { lists = []; toast(e.message); } render(); }
 
@@ -511,10 +529,22 @@ app.addEventListener('click', async e => {
     else if (a === 'scope') scope(b.dataset.k, b.dataset.m);
     else if (a === 'off') takeOff(b.dataset.to);
     else if (a === 'unoff') { const k = day; undoable(s => unpausePlan(s, k), 'Dagen er i gang igjen'); }
-    else if (a === 'spreadinbox') { const x = distributeInbox(S, 7, {}); if (x.moved) undoable(() => x.state, plural(x.moved, 'oppgave', 'oppgaver') + ' fordelt på dager med ledig tid'); else toast('Fant ikke ledig plass de neste dagene'); }
+    else if (a === 'spreadinbox') { const x = distributeInbox(S, 7, cal()); if (x.moved) undoable(() => x.state, plural(x.moved, 'oppgave', 'oppgaver') + ' fordelt på dager med ledig tid'); else toast('Fant ikke ledig plass de neste dagene'); }
     else if (a === 'project') openModal({ k: 'project', name: id });
     else if (a === 'newproj') { const i = $('#newProj'), v = i.value.trim().replace(/^#/, '').replace(/\s+/g, '-'); if (!v) { i.focus(); return; } i.value = ''; openModal({ k: 'project', name: v }); $('#pAdd').focus(); }
     else if (a === 'color') setProject(id, { color: b.dataset.k2 });
+    else if (a === 'templates') openModal({ k: 'templates' });
+    else if (a === 'tpl') openTpl(id);
+    else if (a === 'tplstart') { modal.start = b.dataset.k; render(); }
+    else if (a === 'tplmode') { modal.spread = b.dataset.r === 'free'; render(); }
+    else if (a === 'tplskip') { const i = +b.dataset.i; modal.skip = modal.skip.includes(i) ? modal.skip.filter(x => x !== i) : modal.skip.concat([i]); render(); }
+    else if (a === 'tplgo') insertTpl();
+    else if (a === 'tpldel') { modal = { k: 'templates' }; undoable(s => Object.assign({}, s, { templates: (s.templates || []).filter(x => x.id !== id) }), 'Malen er slettet'); }
+    else if (a === 'savetpl') openModal({ k: 'savetpl', name: id, tname: '', drop: [] });
+    else if (a === 'stskip') { modal.drop = modal.drop.includes(id) ? modal.drop.filter(x => x !== id) : modal.drop.concat([id]); render(); }
+    else if (a === 'stgo') { const m = modal, ids = templateSource(S, m.name).map(t => t.id).filter(x => !m.drop.includes(x)); if (!m.tname.trim() || !ids.length) { $('#stName').focus(); return; } modal = { k: 'project', name: m.name }; undoable(s => putTemplate(s, templateFrom(s, ids, m.tname)), 'Mal lagret: ' + m.tname.trim()); }
+    else if (a === 'slot') { const k = b.dataset.k, k0 = day; change(s => Object.assign({}, s, { habits: s.habits.map(h => (h.id !== id ? h : setSlot(h, k0, k, !(habitSlots(h, k0).find(x => x.id === k) || {}).done))) })); }
+    else if (a === 'calshare') { const m = b.dataset.r; change(s => setCalShare(s, m)); }
     else if (a === 'spreadproj') spread(S.tasks.filter(t => t.project === id && !t.date && !t.done && !t.repeat).map(t => t.id), addDays(todayKey(), 1));
     else if (a === 'search' || a === 'help' || a === 'settings') openModal({ k: a });
     else if (a === 'hit') runHit(+b.dataset.i);
@@ -534,7 +564,7 @@ app.addEventListener('click', async e => {
     else if (a === 'edit') openEdit(id);
     else if (a === 'close') { if (e.target === b && b.classList.contains('modal')) { if (downOn === b) closeModal('outside'); } else if (!b.classList.contains('modal')) closeModal(); }
     else if (a === 'save') saveEdit();
-    else if (a === 'habit') change(s => Object.assign({}, s, { habits: s.habits.map(h => { if (h.id !== id) return h; const n = (h.log || {})[day] || 0, g = habitTarget(h, day), st = h.step || (g >= 50 ? Math.round(g / 10) : 1); return Object.assign({}, h, { log: Object.assign({}, h.log, { [day]: n >= g ? 0 : Math.min(g, n + st) }) }); }) }));
+    else if (a === 'habit') { const k = day, d = new Date(), now = k === todayKey() ? d.getHours() * 60 + d.getMinutes() : null; change(s => Object.assign({}, s, { habits: s.habits.map(h => (h.id !== id ? h : tickHabit(h, k, habitTarget(h, k), now))) })); }
     else if (a === 'focus') { if (focus && focus.id === id) document.querySelector('[data-a=fpause]').click(); else startFocus(id); }
     else if (a === 'fpause') { if (focus.endAt) { focus.left = leftSec(); focus.endAt = null; } else focus.endAt = Date.now() + focus.left * 1000; saveFocus(); render(); }
     else if (a === 'fplus') { if (focus.endAt) focus.endAt += 300000; else focus.left += 300; focus.total += 300; focus.rang = false; saveFocus(); render(); }
@@ -549,17 +579,22 @@ app.addEventListener('click', async e => {
 
 function addFromInput() { const i = $('#add'), v = i.value; if (!v.trim()) return; i.value = ''; i.focus(); addText(v, day); }
 /** Ny oppgave fra tekst. Står det ingen dag i teksten, legges den på `dflt` (null = innboksen). */
-function addText(v, dflt, project) {
+function addText(v, dflt, project, over) {
   v = v.trim(); if (!v) return;
-  const p = parseTask(v, todayKey()), title = p.title || v; if (project && !p.project) p.project = project; p.project = projName(S, p.project);
+  const p = parseTask(v, todayKey()); if (over) { Object.assign(p, over); if (over.date !== undefined) p.inbox = over.date === null; }
+  const title = p.title || v; if (project && !p.project) p.project = project; p.project = projName(S, p.project);
   const date = p.inbox ? null : p.date !== undefined ? p.date : dflt;
   // Ingen varighet skrevet: bruk det like oppgaver pleier å ta (som på telefonen)
   const est = p.min == null && S.settings.learn !== false ? estimateFor(S, title) : null, learned = est && est.kind !== 'similar' ? est.min : 0; if (learned) p.min = learned;
   if (p.repeat) {
-    const tpl = makeTask(p, { title, repeat: p.repeat, start: p.date && p.date > todayKey() ? p.date : todayKey(), date: null });
+    const tpl = makeTask(p, { title, repeat: p.repeat, start: p.date && p.date > todayKey() ? p.date : p.at != null && p.at < new Date().getHours() * 60 + new Date().getMinutes() ? addDays(todayKey(), 1) : todayKey(), date: null });
     undoable(s => ensureRepeats(Object.assign({}, s, { tasks: s.tasks.concat([tpl]) })), 'Gjentas ' + repeatLabel(p.repeat)); return;
   }
   undoable(s => Object.assign({}, s, { tasks: s.tasks.concat([makeTask(p, { title, date, due: p.due || null })]) }), (!date ? 'Lagt i innboksen' : date === day && view === 'day' ? 'Lagt til' : 'Lagt til ' + dayWord(date)) + (learned ? ' · ' + fmtDur(learned) + ' (lært)' : ''));
+}
+/** Flere oppgaver på én gang (limt inn eller delt opp). */
+function addMany(L, d, pr) {
+  undoable(s => ensureRepeats(Object.assign({}, s, { tasks: s.tasks.concat(L.map((p, n) => makeTask(p, Object.assign({ title: p.title, project: projName(S, p.project || pr), order: Date.now() + n, due: p.due || null }, p.repeat ? { repeat: p.repeat, start: p.date || todayKey(), date: null } : { date: p.inbox ? null : p.date !== undefined ? p.date : d })))) })), L.length + ' oppgaver lagt til');
 }
 const setSetting = (k, v) => S.settings[k] !== v && change(s => Object.assign({}, s, { settings: Object.assign({}, s.settings, { [k]: v }) }));
 const setProject = (n, p) => change(s => Object.assign({}, s, { projects: Object.assign({}, s.projects, { [n]: Object.assign({}, (s.projects || {})[n], p) }) }));
@@ -568,10 +603,28 @@ app.addEventListener('change', e => {
   const c = e.target.dataset.c, id = e.target.dataset.id, v = e.target.value; if (!c) return;
   if (c === 'set') setSetting(id, e.target.checked);
   else if (c === 'local') { setLocal({ [id]: e.target.checked }); if (e.target.checked) askNotify(); render(); }
+  else if (c === 'tplstart') { if (v) { modal.start = v < todayKey() ? todayKey() : v; render(); } }
   else if (c === 'deadline') setProject(id, { deadline: v || null });
   else if (c === 'time' && v) { const m = +v.slice(0, 2) * 60 + +v.slice(3, 5), s = S.settings; if (id === 'start' ? m > s.end - 60 : m < s.start + 60) { toast('Arbeidsdagen må være minst en time'); painted.sModal = null; render(); } else setSetting(id, m); }
 });
-app.addEventListener('input', e => { if (e.target.id === 'q') { modal.sel = 0; paintHits(); } });
+suggestSetup({ state: () => S, day: () => day, add: addText, opts: cal, template: r => openTpl(r.id, r), many: (v, d, pr) => addMany(parseMany(v).filter(p => p.title), d, pr),
+  open: id => openEdit(id), move: (id, date, more) => undoable(s => { const n = moveIds(s, [id], date); return Object.assign({}, n, { tasks: n.tasks.map(t => (t.id === id ? Object.assign({}, t, more) : t)) }); }, date ? 'Flyttet til ' + dayWord(date) : 'Flyttet til innboksen') });
+// Klikk i varighet merker hele tallet, så «45» ikke blir «3045»
+app.addEventListener('focusin', e => { if (e.target.id === 'eMin') setTimeout(() => e.target.select && e.target.select(), 0); });
+app.addEventListener('mouseup', e => { if (e.target.id === 'eMin' && e.target.dataset.sel !== '1') { e.preventDefault(); e.target.dataset.sel = '1'; e.target.select(); } });
+app.addEventListener('focusout', e => { if (e.target.id === 'eMin') { delete e.target.dataset.sel; if (+e.target.value > 600) { e.target.value = 600; toast('Lengste varighet er 10 timer'); } } });
+// Limer du inn flere linjer, blir det én oppgave per linje
+app.addEventListener('paste', e => {
+  if (!e.target.matches('#add,.wadd,#pAdd')) return;
+  const t = (e.clipboardData || { getData: () => '' }).getData('text'); if (!/\n/.test(t.trim())) return;
+  const L = parseMany(t).filter(p => p.title); if (L.length < 2) return; e.preventDefault();
+  const i = e.target; addMany(L, i.dataset.date || (i.id === 'pAdd' ? null : day), i.id === 'pAdd' ? i.dataset.id : '');
+});
+app.addEventListener('input', e => {
+  if (e.target.id === 'q') { modal.sel = 0; paintHits(); }
+  else if (e.target.id === 'tplProj') { modal.project = e.target.value; render(); }
+  else if (e.target.id === 'stName') { modal.tname = e.target.value; render(); }
+});
 // Drar du markøren ut av dialogen mens du merker tekst, skal den ikke lukkes
 let downOn = null; app.addEventListener('mousedown', e => { downOn = e.target; });
 
@@ -580,6 +633,8 @@ app.addEventListener('keydown', async e => {
   if (e.target.getAttribute('role') === 'button') { e.preventDefault(); e.stopPropagation(); e.target.click(); return; }
   if (e.target.id === 'add') addFromInput();
   else if (e.target.dataset.date) { const v = e.target.value; e.target.value = ''; addText(v, e.target.dataset.date); }
+  else if (e.target.id === 'tplProj') insertTpl();
+  else if (e.target.id === 'stName') $('[data-a="stgo"]').click();
   else if (e.target.id === 'newProj') $('[data-a="newproj"]').click();
   else if (e.target.id === 'pAdd') { const v = e.target.value; e.target.value = ''; addText(v, null, e.target.dataset.id); }
   else if (e.target.id === 'email') $('[data-a="send"]').click();

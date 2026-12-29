@@ -1,7 +1,8 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { addDays, clock, todayKey } from '../logic/dates';
-import { planDay } from '../logic/plan';
+import { planDay, wrapAt, wrapOn } from '../logic/plan';
+import { habitReminders } from '../logic/habits';
 
 try {
   Notifications.setNotificationHandler({
@@ -66,16 +67,11 @@ async function rescheduleAll_(state, events) {
       if (kind !== 'focus') await Notifications.cancelScheduledNotificationAsync(n.identifier);
     }
     const S = state.settings;
-    if (S.evening) {
+    if (wrapOn(S)) {
+      const at = wrapAt(S);
       await Notifications.scheduleNotificationAsync({
-        content: { title: 'Kveldsritual', body: 'Gå gjennom morgendagen på ett minutt.', data: { kind: 'evening' } },
-        trigger: daily(Math.floor(S.eveningAt / 60), S.eveningAt % 60)
-      });
-    }
-    if (S.review) {
-      await Notifications.scheduleNotificationAsync({
-        content: { title: 'Dagsavslutning', body: 'Hva rakk du i dag? Flytt resten videre med ett trykk.', data: { kind: 'review' } },
-        trigger: daily(Math.floor(S.reviewAt / 60), S.reviewAt % 60)
+        content: { title: 'Rund av dagen', body: 'Hva ble gjort, hva skjer med resten, og hva er viktigst i morgen?', data: { kind: 'review' } },
+        trigger: daily(Math.floor(at / 60), at % 60)
       });
     }
     if (S.morning !== false) {
@@ -117,6 +113,12 @@ async function rescheduleAll_(state, events) {
         });
         count++;
       }
+    }
+    // Vaner med bjella på: ett varsel per klokkeslett, en uke fram
+    for (const r of habitReminders(state, todayKey(), 7).slice(0, 60)) {
+      const d = dateAt(r.key, r.at);
+      if (d.getTime() <= now + 15000) continue;
+      await Notifications.scheduleNotificationAsync({ content: { title: r.title, body: r.body, data: { kind: 'habit', id: r.id, date: r.key } }, trigger: atDate(d) });
     }
     for (const key of [todayKey(), addDays(todayKey(), 1)]) {
       if (((state.days || {})[key] || {}).off) continue; // fri: ingen mas

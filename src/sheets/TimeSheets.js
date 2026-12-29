@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { LayoutAnimation, Share, TextInput, View } from 'react-native';
+import { LayoutAnimation, Share, TextInput, View, Image } from 'react-native';
+import { MOOD_IMG } from '../assets';
 import { C, F, hue, projHue } from '../theme';
 import Icon from '../components/Icon';
 import { Btn, Chip, DurationPicker, Press, Segmented, Sheet, Stepper, Txt, st, Tile } from '../components/ui';
@@ -185,7 +186,7 @@ export function MonthReportSheet() {
           ))}
         </View>
       ) : null}
-      {R.moodAvg ? <Txt style={{ fontSize: 13, color: C.muted }}>Snitt-form: <Txt w="b" style={{ fontSize: 13 }}>{MOODS[Math.round(R.moodAvg) - 1]} {R.moodAvg.toFixed(1).replace('.', ',')}</Txt> av 5 ({R.moodN} dager)</Txt> : null}
+      {R.moodAvg && C.glass ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Image source={MOOD_IMG[Math.round(R.moodAvg) - 1]} style={{ width: 24, height: 24 }} /><Txt style={{ fontSize: 13, color: C.muted }}>Snitt-form <Txt w="b" style={{ fontSize: 13 }}>{R.moodAvg.toFixed(1).replace('.', ',')}</Txt> av 5 ({R.moodN} dager)</Txt></View> : R.moodAvg ? <Txt style={{ fontSize: 13, color: C.muted }}>Snitt-form: <Txt w="b" style={{ fontSize: 13 }}>{MOODS[Math.round(R.moodAvg) - 1]} {R.moodAvg.toFixed(1).replace('.', ',')}</Txt> av 5 ({R.moodN} dager)</Txt> : null}
       <Btn label="Del rapporten" icon="share" onPress={share} />
     </Sheet>
   );

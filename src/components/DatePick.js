@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { C } from '../theme';
 import { addDays, cap, clock, dateLabel, dkey, fromKey, MON, monIdx, pad, todayKey } from '../logic/dates';
 import Icon from './Icon';
-import { Chip, Press, Sheen, Txt, st } from './ui';
+import { Chip, Press, Sheen, Txt, st, Strip } from './ui';
 import { haptic } from '../native/haptics';
 
 /** Månedskalender: velg hvilken som helst dato med ett trykk. `dot(k)` gir prikk på dager som har noe. */
@@ -52,9 +52,9 @@ export function TimePick({ value, onPick, from = 0 }) {
   const hours = []; for (let i = from; i < 24; i++) hours.push(i);
   return (
     <View style={{ gap: 8 }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentOffset={{ x: Math.max(0, (h - from - 2) * 48), y: 0 }} contentContainerStyle={{ gap: 6 }}>
+      <Strip bleed={12} contentOffset={{ x: Math.max(0, (h - from - 2) * 48), y: 0 }}>
         {hours.map(i => <Chip key={i} small label={pad(i)} active={i === h} onPress={() => { haptic('select'); onPick(i * 60 + m); }} />)}
-      </ScrollView>
+      </Strip>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {[0, 10, 15, 20, 30, 40, 45, 50].map(i => <Chip key={i} small label={':' + pad(i)} active={i === m} onPress={() => { haptic('select'); onPick(h * 60 + i); }} />)}
       </View>

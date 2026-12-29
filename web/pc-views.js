@@ -6,7 +6,9 @@ import { projectForecast, scopeTasks, weekSummary } from '../src/logic/week';
 import { habitDone, habitOn } from '../src/logic/plan';
 import { HUES, projHue } from '../src/theme';
 import { DAYN, MON, addDays, cap, clock, dateLabel, fmtDur, holiday, fromKey, isoWeek, shortDate, todayKey, weekStart } from '../src/logic/dates';
-import { actIc, esc, head, ic, ill, plural, sv } from './pc-ui';
+import { calMode } from '../src/logic/phonecal';
+import { allTemplates, findTemplate, templateInfo } from '../src/logic/templates';
+import { actIc, allDayLine, esc, head, ic, ill, plural, sv } from './pc-ui';
 
 const signed = m => (m < 0 ? fmtDur(-m) + ' for mye' : fmtDur(m) + ' ledig');
 export const inboxOf = S => S.tasks.filter(t => !t.date && !t.done && !t.repeat && !t.someday);
@@ -22,6 +24,7 @@ export function viewWeek(S, day, plan, inbox) {
       <button class="whead" data-a="open" data-k="${k}" title="Åpne dagen"><span>${cap(DAYN[d.getDay()])}</span><b>${d.getDate()}</b>${P.D.smart ? `<em title="Smart-plan er på">${sv('wand', 14)}</em>` : ''}</button>
       <div class="wload"><i style="width:${pct}%" class="${over ? 'over' : ''}"></i></div>
       <div class="wsum ${over ? 'neg' : ''}">${P.placed.length ? P.doneN + '/' + P.placed.length + ' · ' + (past ? fmtDur(P.doneMin) + ' gjort' : signed(P.free)) : past ? 'Ingenting' : P.off ? 'Fri' : P.rest ? holiday(k) || 'Helg' : signed(P.free)}</div>
+      ${allDayLine(P)}${P.fixed.filter(f => f.type === 'event').map(f => `<div class="wev" title="${esc(f.title)}"><b>${clock(f.s)}–${clock(f.e)}</b> ${esc(f.title)}</div>`).join('')}
       <div class="wlist">${P.placed.map(t => { const h = t.project ? projHue(S, t.project).c : null, n = t.subs || [];
         return `<div class="wk ${t.done ? 'done' : ''}" draggable="true" data-id="${t.id}" data-a="edit" role="button" tabindex="0" title="${esc(t.title)}"${h ? ` style="--p:${h}"` : ''}>
           <button class="check" data-a="toggle" data-id="${t.id}" aria-label="Fullfør ${esc(t.title)}">${t.done ? ic('done', 24) : ''}</button>
@@ -44,14 +47,14 @@ const bar = (pct, c, h = 12) => `<div class="pbar" style="height:${h}px"><i styl
 export function viewProjects(S) {
   const L = projectList(S), late = L.filter(p => p.status === 'late').length;
   return `<section class="wide"><header><div><div class="label">${plural(L.length, 'prosjekt', 'prosjekter')}${late ? ' · ' + late + ' ligger etter' : ''}</div><h1>Prosjekter</h1></div>
-      <div class="glass add slim"><input id="newProj" placeholder="Nytt prosjekt …" aria-label="Nytt prosjekt" maxlength="40"><button class="btn" data-a="newproj">Lag</button></div></header>
+      <div class="glass add slim"><input id="newProj" placeholder="Nytt prosjekt …" aria-label="Nytt prosjekt" maxlength="40"><button class="btn" data-a="newproj">Lag</button></div><button class="btn soft" data-a="templates">${ic('list', 24)}Fra en mal</button></header>
     ${L.length ? `<div class="pgrid">${L.map(p => { const c = projHue(S, p.name).c, pct = p.total ? Math.round((p.doneM / p.total) * 100) : 0, nx = p.tasks.filter(t => !t.done).sort((a, b) => ((a.date || '9') < (b.date || '9') ? -1 : 1))[0];
       return `<div class="pcard glass" data-a="project" data-id="${esc(p.name)}" role="button" tabindex="0" style="--c:${c}">
         <div class="ptop"><i></i><b>${esc(p.name)}</b><span>${pct} %</span></div>${bar(pct, c)}
         <div class="muted">${fmtDur(p.left)} igjen · ${plural(p.open, 'åpen oppgave', 'åpne oppgaver')}</div>
         <div class="pnote ${p.status === 'late' ? 'neg' : ''}">${p.deadline ? ic('flag', 20) : ''}${esc(p.note)}</div>
         ${nx ? `<div class="pnext"><span>Neste</span>${esc(nx.title)}${nx.date ? ' · ' + shortDate(nx.date) : ''}</div>` : ''}</div>`; }).join('')}</div>`
-    : `<div class="empty">${ill('projects', 170)}<b>Ingen prosjekter ennå</b><span>Skriv #navn på en oppgave, eller lag ett her oppe.</span></div>`}</section>`;
+    : `<div class="empty">${ill('projects', 170)}<b>Ingen prosjekter ennå</b><span>Skriv #navn på en oppgave, lag ett her oppe, eller start fra en mal.</span></div>`}</section>`;
 }
 export function viewProject(S, name) {
   const p = projectList(S).find(x => x.name === name) || { tasks: [], total: 0, doneM: 0, left: 0, open: 0, note: 'Legg til den første oppgaven under' };
@@ -66,6 +69,7 @@ export function viewProject(S, name) {
       <div class="lbl">Farge<div class="sw">${HUES.map(h => `<button data-a="color" data-k2="${h.key}" data-id="${esc(name)}" class="${h.key === hue.key ? 'on' : ''}" style="--c:${h.c}" aria-label="${h.key}"></button>`).join('')}</div></div></div>
     <input id="pAdd" data-id="${esc(name)}" placeholder="Ny oppgave i ${esc(name)} … f.eks. «Skisse 45m fredag»" aria-label="Ny oppgave i prosjektet">
     ${F.unplanned ? `<button class="btn soft wideb" data-a="spreadproj" data-id="${esc(name)}">${sv('wand')} Legg ${plural(F.unplanned, 'oppgave uten dato', 'oppgaver uten dato')} på ledige dager</button>` : ''}
+    ${p.tasks.length > 1 ? `<button class="link tplsave" data-a="savetpl" data-id="${esc(name)}">Lagre som mal</button>` : ''}
     <div class="scroll" data-scroll="proj">${open.map(row).join('')}${done.length ? `<div class="label sep">Gjort · ${done.length}</div>` + done.slice(0, 12).map(row).join('') : ''}</div></div>`;
 }
 
@@ -91,7 +95,7 @@ export function viewStats(S, range) {
 
 // ---------- Søk (Ctrl+K) ----------
 const norm = s => String(s || '').toLowerCase();
-export function searchHits(S, q, cmds) {
+export function searchHits(S, q, cmds, tpls) {
   const w = norm(q).split(/\s+/).filter(Boolean), t0 = todayKey();
   const all = x => w.every(y => x.includes(y));
   const c = cmds.filter(x => !w.length || all(norm(x.label + ' ' + (x.words || ''))));
@@ -104,7 +108,8 @@ export function searchHits(S, q, cmds) {
     .filter(({ t }) => { const k = norm(t.title); if (t.done && seen[k]) { seen[k]++; return false; } if (t.done) seen[k] = 1; return true; }).slice(0, 8)
     .map(({ t }) => ({ kind: 'task', id: t.id, icon: t.done ? 'done' : actIc(t.title) || (t.date ? 'calcheck' : 'inbox'), label: t.title, sub: [t.date ? (t.date === t0 ? 'i dag' : dateLabel(t.date)) : t.someday ? 'kanskje en dag' : 'innboksen', t.project ? '#' + t.project : '', t.done ? (seen[norm(t.title)] > 1 ? 'sist gjort, ' + seen[norm(t.title)] + ' ganger' : 'gjort') : fmtDur(t.min)].filter(Boolean).join(' · ') }));
   const ps = projectList(S).filter(p => all(norm(p.name))).slice(0, 3).map(p => ({ kind: 'project', id: p.name, icon: 'folder', label: p.name, sub: 'prosjekt · ' + plural(p.open, 'åpen oppgave', 'åpne oppgaver') }));
-  return ts.concat(ps, c.slice(0, 4), [{ kind: 'new', icon: 'plus', label: 'Ny oppgave: ' + q.trim(), sub: 'legges der teksten sier, ellers på dagen du ser på' }]);
+  const tp = (tpls || []).map(t => ({ kind: 'template', id: t.id, project: t.project, start: t.start, icon: 'list', label: t.name + (t.project ? ' · ' + t.project : ''), sub: 'mal · ' + t.n + ' steg · ' + fmtDur(t.min) + (t.start ? ' · fra ' + dateLabel(t.start) : '') }));
+  return tp.concat(ts, ps, c.slice(0, 4), [{ kind: 'new', icon: 'plus', label: 'Ny oppgave: ' + q.trim(), sub: 'legges der teksten sier, ellers på dagen du ser på' }]);
 }
 export const hitRows = (hits, sel) => hits.map((h, i) => `<button tabindex="-1" class="hit ${i === sel ? 'on' : ''}" id="hit${i}" role="option" aria-selected="${i === sel}" data-a="hit" data-i="${i}">${ic(h.icon, 32)}<span><b>${esc(h.label)}</b><small>${esc(h.sub || '')}</small></span>${h.key ? `<kbd>${h.key}</kbd>` : ''}</button>`).join('');
 export const viewSearch = () => `<div class="glass dlg pal" role="dialog" aria-modal="true" aria-label="Søk"><div class="palin">${sv('search', 20)}<input id="q" autocomplete="off" placeholder="Søk i alt, eller skriv hva du vil gjøre …" role="combobox" aria-expanded="true" aria-controls="hits"></div><div id="hits" class="scroll" role="listbox"></div><div class="palft"><span><kbd>↑</kbd><kbd>↓</kbd> velg</span><span><kbd>Enter</kbd> åpne</span><span><kbd>Esc</kbd> lukk</span></div></div>`;
@@ -130,7 +135,36 @@ const WORDS = [['45m · 2t · 1t30', 'varighet'], ['kl 14 · 10–11:30', 'fast 
 const kb = k => (k === '1 2 3 4' || !/^(Ctrl|[A-Z←] [A-Z→])/.test(k) ? (k === '1 2 3 4' ? k.split(' ') : [k]) : k.split(' ')).map(x => `<kbd>${x}</kbd>`).join('');
 export const viewHelp = () => `<div class="glass dlg big" role="dialog" aria-modal="true" aria-label="Hurtigtaster">${head('list', 'Hurtigtaster', 'Trykk ? når som helst for å se dem.')}<div class="keys scroll">${KEYS.map(([t, l]) => `<div><h3>${t}</h3>${l.map(([k, d]) => `<div class="krow"><span>${d}</span><span>${kb(k)}</span></div>`).join('')}</div>`).join('')}<div class="kw"><h3>Dette forstår skrivefeltet</h3><div class="words">${WORDS.map(([k, d]) => `<span><b>${k}</b>${d}</span>`).join('')}</div></div></div></div>`;
 
+// ---------- Maler ----------
+const tplInfo = t => { const i = templateInfo(t); return i.n + ' steg · ' + fmtDur(i.min) + (t.kind !== 'plan' ? ' · én dag' : i.days > 1 ? ' · over ' + i.days + ' arbeidsdager' : ''); };
+export function viewTemplates(S) {
+  const all = allTemplates(S), own = all.filter(t => !t.ready), row = t => `<button class="hit" data-a="tpl" data-id="${t.id}">${ic({ users: 'users', folder: 'folder', chart: 'chart' }[t.icon] || 'list', 34)}<span><b>${esc(t.name)}</b><small>${tplInfo(t)}</small></span></button>`;
+  return `<div class="glass dlg big" role="dialog" aria-modal="true" aria-label="Maler">${head('list', 'Maler', 'Faste steg du slipper å skrive på nytt.')}<div class="scroll" data-scroll="tpls">
+    ${own.length ? `<h3>Dine</h3>${own.map(row).join('')}` : ''}<h3>Ferdige</h3>${all.filter(t => t.ready).map(row).join('')}
+    <p class="muted">Lag din egen: åpne et prosjekt og velg «Lagre som mal».</p></div></div>`;
+}
+export function viewTemplate(S, m, R) {
+  const t = findTemplate(S, m.id); if (!t) return '';
+  const plan = t.kind === 'plan', t0 = todayKey(), mon = addDays(weekStart(t0), 7), n = R.tasks.length; let at = 0, prev = null;
+  return `<div class="glass dlg big" role="dialog" aria-modal="true" aria-label="Mal ${esc(t.name)}">${head('list', esc(t.name), tplInfo(t))}
+    <div class="grid">${plan ? `<label>${esc(t.hint || 'Navn på prosjektet')}<input id="tplProj" value="${esc(m.project)}" placeholder="${esc(t.project || t.name)}" autocomplete="off"></label>` : ''}<label>${plan ? 'Starter' : 'Legges på'}<input type="date" id="tplStart" data-c="tplstart" min="${t0}" value="${m.start}"></label></div>
+    <div class="free">${[[t0, 'I dag'], [addDays(t0, 1), 'I morgen'], [mon, 'Mandag ' + shortDate(mon)]].filter(([k], i, a) => a.findIndex(x => x[0] === k) === i).map(([k, l]) => `<button class="btn ${m.start === k ? '' : 'soft'}" data-a="tplstart" data-k="${k}" aria-pressed="${m.start === k}">${l}</button>`).join('')}</div>
+    ${plan ? `<div class="tog"><span><b>Dagene</b><small>${m.spread ? 'Hvert steg går til den første dagen med nok ledig tid. Rekkefølgen holdes.' : 'Samme avstand hver gang. Helg, røde dager og fridager hoppes over.'}</small></span><div class="tabs seg"><button data-a="tplmode" data-r="fixed" class="${m.spread ? '' : 'on'}">Fast avstand</button><button data-a="tplmode" data-r="free" class="${m.spread ? 'on' : ''}">Der det er ledig</button></div></div>` : ''}
+    <div class="scroll tsteps" data-scroll="tpl">${t.tasks.map((p, i) => { const off = m.skip.includes(i), x = off ? null : R.tasks[at++], h = x && x.date !== prev; if (x) prev = x.date;
+      return `<div class="tstep ${off ? 'off' : ''}"><time>${h ? cap(dateLabel(x.date).slice(0, 3)) + ' ' + shortDate(x.date) : ''}</time><span>${p.imp ? '<b class="imp">!</b> ' : ''}${esc(p.title)}</span><small>${fmtDur(p.min)}</small><button class="mini" data-a="tplskip" data-i="${i}" aria-label="${off ? 'Ta med' : 'Hopp over'}: ${esc(p.title)}">${sv(off ? 'plus' : 'x', 13)}</button></div>`; }).join('')}</div>
+    <div class="row2"><button class="btn" data-a="tplgo" ${n ? '' : 'disabled'}>${n ? 'Legg inn ' + n + ' steg' + (R.first !== R.last ? ' · ferdig ' + shortDate(R.last) : '') : 'Velg minst ett steg'}</button><button class="btn soft" data-a="templates">Andre maler</button>${t.ready ? '' : `<button class="btn soft del" data-a="tpldel" data-id="${t.id}">Slett malen</button>`}</div></div>`;
+}
+export function viewSaveTpl(S, m, list) {
+  const n = list.filter(t => !m.drop.includes(t.id)).length, same = (S.templates || []).some(t => norm(t.name).trim() === norm(m.tname).trim());
+  return `<div class="glass dlg big" role="dialog" aria-modal="true" aria-label="Lagre som mal">${head('list', 'Lagre som mal', 'Av prosjektet ' + esc(m.name) + '. Ta bort det som bare gjaldt denne gangen.')}
+    <label>Navn på malen<input id="stName" value="${esc(m.tname)}" placeholder="F.eks. Ny kunde" autocomplete="off" maxlength="60"></label>${same && m.tname.trim() ? '<p class="muted">Du har en mal som heter dette. Den byttes ut.</p>' : ''}
+    <div class="scroll tsteps" data-scroll="st">${list.map(t => { const off = m.drop.includes(t.id); return `<div class="tstep ${off ? 'off' : ''}"><span>${esc(t.title)}</span><small>${fmtDur(t.min)}</small><button class="mini" data-a="stskip" data-id="${t.id}" aria-label="${off ? 'Ta med' : 'Ta bort'}: ${esc(t.title)}">${sv(off ? 'plus' : 'x', 13)}</button></div>`; }).join('')}</div>
+    <div class="row2"><button class="btn" data-a="stgo" ${n && m.tname.trim() ? '' : 'disabled'}>Lagre malen · ${n} steg</button><button class="btn soft" data-a="project" data-id="${esc(m.name)}">Tilbake</button></div></div>`;
+}
+
 // ---------- Innstillinger ----------
+const CAL_TEXT = { off: 'Av. Avtalene blir på telefonen, og PC-en vet ikke at du er opptatt.', busy: 'Klokkeslettene for de neste 14 dagene lagres i skyen din, uten titler.', titles: 'Avtaletitler og klokkeslett for de neste 14 dagene lagres i skyen din. Slår du av, slettes de derfra.' };
+const calStatus = S => { const m = calMode(S.settings), c = S.phoneCal; if (m === 'off') return ''; if (S.settings.cal === false) return ' Kalenderen er slått av på telefonen.'; if (!c || !c.items || !c.items.length) return ' Kommer når telefonen har synket.'; const d = new Date(c.at); return ' ' + plural(c.items.length, 'avtale', 'avtaler') + ', sist endret ' + d.toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' }) + ' kl. ' + d.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' }) + '.'; };
 export function viewSettings(S, L, email) {
   const s = S.settings, tog = (k, l, sub, on, c = 'set') => `<label class="tog"><span><b>${l}</b><small>${sub}</small></span><input type="checkbox" role="switch" data-c="${c}" data-id="${k}" id="s-${k}" ${on ? 'checked' : ''}></label>`;
   const seg = (k, v, o, a) => `<div class="tabs seg">${o.map(([x, l]) => `<button data-a="${a}" data-id="${k}" data-r="${x}" class="${v === x ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -141,6 +175,8 @@ export function viewSettings(S, L, email) {
     ${tog('breaks', 'Pauser', '10 minutter etter 90 minutter sammenhengende arbeid', s.breaks)}
     ${tog('buffer', 'Buffer etter store oppgaver', '10 minutter etter alt over 1 time', s.buffer)}
     <div class="tog"><span><b>Når er du skarpest?</b><small>Smart-plan legger tunge oppgaver da</small></span>${seg('energy', s.energy, [['morning', 'Morgen'], ['evening', 'Kveld'], ['auto', 'Lær av meg']], 'setseg')}</div>
+    <h3>Telefonkalenderen <small>følger med til telefonen</small></h3>
+    <div class="tog"><span><b>Vis avtalene mine her</b><small>${CAL_TEXT[calMode(s)]}${calStatus(S)}</small></span>${seg('calPC', calMode(s), [['off', 'Av'], ['busy', 'Bare opptatt'], ['titles', 'Med titler']], 'calshare')}</div>
     <h3>Denne PC-en</h3>
     <div class="tog"><span><b>Utseende</b><small>Gjelder bare her</small></span>${seg('theme', L.theme || 'auto', [['auto', 'Som PC-en'], ['light', 'Lys'], ['dark', 'Mørk']], 'localseg')}</div>
     ${tog('remind', 'Påminnelser på PC-en', 'Varsler her når fanen er åpen. Telefonen varsler uansett når den har synket', L.remind, 'local')}

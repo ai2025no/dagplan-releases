@@ -73,7 +73,7 @@ export function MorningSheet() {
   const stepN = startN - queue.length;
 
   return (
-    <Sheet visible={visible} onClose={nav.close} title="God morgen" header={<Image source={IMG.ill.planned} style={{ width: 104, height: 104, alignSelf: 'center' }} resizeMode="contain" />}>
+    <Sheet visible={visible} onClose={nav.close} title="God morgen" art={IMG.ill.planned}>
       {P ? (
         <>
           <Txt style={{ fontSize: 13, color: C.muted, marginTop: -8 }}>
@@ -177,7 +177,7 @@ export function WeekReviewSheet() {
   const d0 = fromKey(wk);
   const finish = () => { A.setSetting('weekReviewDone', wk); haptic('success'); if (W.doneN) celebrate('confetti'); nav.close(); };
   return (
-    <Sheet visible={visible} onClose={nav.close} title={past ? 'Uka som gikk' : 'Uka så langt'} header={<Image source={IMG.ill.streak} style={{ width: 104, height: 104, alignSelf: 'center' }} resizeMode="contain" />}>
+    <Sheet visible={visible} onClose={nav.close} title={past ? 'Uka som gikk' : 'Uka så langt'} art={IMG.ill.streak}>
       <Txt style={{ fontSize: 13, color: C.muted, marginTop: -8 }}>Uke {isoWeek(d0)} · {d0.getDate()}.–{shortDate(W.we)}</Txt>
 
       <View style={{ flexDirection: 'row', gap: 8 }}>

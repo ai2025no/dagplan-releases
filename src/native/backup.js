@@ -5,10 +5,12 @@ try { Sharing = require('expo-sharing'); } catch (e) { Sharing = null; }
 try { Picker = require('expo-document-picker'); } catch (e) { Picker = null; }
 import { Share } from 'react-native';
 import { todayKey } from '../logic/dates';
+import { strip } from '../logic/backups';
 
-export async function exportBackup(state) {
-  const json = JSON.stringify(Object.assign({ app: 'dagplan', exported: new Date().toISOString() }, state), null, 1);
-  const name = 'Dagplan-' + todayKey() + '.json';
+/** `key`: dagen kopien er fra (en eldre kopi beholder sin egen dato i navnet). */
+export async function exportBackup(state, key) {
+  const json = JSON.stringify(Object.assign({ app: 'dagplan', exported: new Date().toISOString() }, strip(state)), null, 1);
+  const name = 'Dagplan-' + (key || todayKey()) + '.json';
   try {
     if (!FS || !Sharing) throw new Error('mangler');
     const uri = FS.cacheDirectory + name;

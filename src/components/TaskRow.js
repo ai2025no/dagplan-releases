@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Image, PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import { C } from '../theme';
 import Icon from './Icon';
 import { Press, Sheen, Txt } from './ui';
@@ -8,7 +8,7 @@ import { repeatLabel } from '../logic/parse';
 import { haptic } from '../native/haptics';
 import { IMG, GLASS_IC, actImage } from '../assets';
 import { fmtClock as mmss, progressOf } from '../logic/focus';
-import { still } from '../native/motion';
+import { T, openFrom, still, waveStep } from '../native/motion';
 
 const TH = 96, LONG = 340, DOUBLE = 270;
 
@@ -22,7 +22,7 @@ function useTick(on) {
   useEffect(() => { if (!on) return; const id = setInterval(() => setT(x => x + 1), 1000); return () => clearInterval(id); }, [on]);
 }
 
-export default function TaskRow({ row, density = 'compact', expanded, cb, dragging, dragY, onLayout, timerOn, swipeLLabel, focus, repeat, pc, remind, nowMin, rail }) {
+export default function TaskRow({ row, density = 'compact', expanded, cb, dragging, dragY, onLayout, calm, timerOn, swipeLLabel, focus, repeat, pc, remind, nowMin, rail }) {
   syncS();
   const running = !!focus && focus.running && focus.taskId === row.id;
   useTick(running);
@@ -31,23 +31,38 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
   const pop = useRef(new Animated.Value(1)).current;
   const burst = useRef(new Animated.Value(0)).current;
   const lift = useRef(new Animated.Value(0)).current;
+  const card = useRef(null);
+  const lag = useRef(new Animated.Value(0)).current, lastY = useRef(null);
+  const openIt = () => openFrom(card, () => cbRef.current.onOpen(rowRef.current.id));
+  // Selve flyttingen gjør LayoutAnimation. Her holdes raden litt igjen, mer jo lenger ned, så de kommer etter hverandre.
+  // Starter og slutter på 0, så den kan aldri blinke eller bli stående feil.
+  const moved = e => {
+    const { y, height } = e.nativeEvent.layout, d = lastY.current == null ? 0 : y - lastY.current;
+    lastY.current = y;
+    if (onLayout) onLayout(row.id, y, height);
+    if (calm || Math.abs(d) < 4) return;
+    const n = waveStep(); if (!n) return;
+    const to = (toValue, duration, easing) => Animated.timing(lag, { toValue, duration, easing, useNativeDriver: true });
+    Animated.sequence([to(-Math.sign(d) * Math.min(16, Math.abs(d) * 0.05 * n), 90, Easing.out(Easing.quad)), to(0, T.list, Easing.inOut(Easing.quad))]).start();
+  };
   const cbRef = useRef(cb); cbRef.current = cb;
   const rowRef = useRef(row); rowRef.current = row;
   const g = useRef({ timer: null, active: false, moved: false, dragging: false, child: false, x0: 0, y0: 0, lastTap: 0, tapT: null, armed: false });
-  const prevDone = useRef(row.done);
+  const prevDone = useRef(row.done), W = useRef(0);
 
   useEffect(() => {
     if (row.done && !prevDone.current && !still()) {
       burst.setValue(0);
       Animated.parallel([
-        Animated.sequence([Animated.spring(pop, { toValue: 1.25, useNativeDriver: true, speed: 40, bounciness: 12 }), Animated.spring(pop, { toValue: 1, useNativeDriver: true, speed: 20, bounciness: 8 })]),
-        Animated.timing(burst, { toValue: 1, duration: 700, useNativeDriver: true })
+        Animated.sequence([Animated.spring(pop, { toValue: 1.25, useNativeDriver: true, speed: 40, bounciness: 12 }), Animated.spring(pop, { toValue: 1, useNativeDriver: true, speed: 30, bounciness: 6 })]),
+        Animated.timing(burst, { toValue: 1, duration: T.pop, useNativeDriver: true })
       ]).start();
     }
     prevDone.current = row.done;
   }, [row.done]);
 
   useEffect(() => {
+    if (still()) { lift.setValue(dragging ? 1 : 0); return; }
     Animated.spring(lift, { toValue: dragging ? 1 : 0, useNativeDriver: true, damping: 16, stiffness: 240 }).start();
   }, [dragging]);
 
@@ -68,7 +83,7 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
       if (st.mode === 'drag') { st.active = false; if (st.dragging) cbRef.current.drag.end(); st.dragging = false; st.mode = null; st.skipEnd = true; return; }
       st.armed = false; st.mode = null; st.skipEnd = true;
       if (s.dx > TH) { Animated.spring(tx, { toValue: 0, useNativeDriver: true, damping: 18, stiffness: 200 }).start(); cbRef.current.onSwipeR(rowRef.current.id); }
-      else if (s.dx < -TH) Animated.timing(tx, { toValue: -460, duration: 200, useNativeDriver: true }).start(() => { cbRef.current.onSwipeL(rowRef.current.id); tx.setValue(0); });
+      else if (s.dx < -TH) Animated.timing(tx, { toValue: -Math.max(460, W.current + 40), duration: still() ? 0 : T.out, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(() => { cbRef.current.onSwipeL(rowRef.current.id); setTimeout(() => tx.setValue(0), T.list + 60); }); // vent til raden er tonet bort, ellers glimter den til på plassen sin
       else Animated.spring(tx, { toValue: 0, useNativeDriver: true, damping: 18, stiffness: 200 }).start();
     },
     onPanResponderTerminate: () => {
@@ -103,11 +118,12 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
       st.active = false;
       if (st.moved || child) return;
       const now = Date.now();
-      if (now - st.lastTap < DOUBLE) { clearTimeout(st.tapT); st.lastTap = 0; haptic('light'); cbRef.current.onOpen(rowRef.current.id); }
+      if (now - st.lastTap < DOUBLE) { clearTimeout(st.tapT); st.lastTap = 0; haptic('light'); openRef.current(); }
       else { st.lastTap = now; st.tapT = setTimeout(() => cbRef.current.onExpand(rowRef.current.id), DOUBLE); }
     },
     onTouchCancel: () => { const st = g.current; clearTimeout(st.timer); st.child = false; if (st.active === true && !st.dragging) cbRef.current.drag.cancel(); st.active = false; }
   };
+  const openRef = useRef(openIt); openRef.current = openIt;
   const childIn = () => { g.current.child = true; clearTimeout(g.current.timer); };
 
   const compact = density === 'compact';
@@ -118,7 +134,7 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
   const revealR = tx.interpolate({ inputRange: [0, 40, TH], outputRange: [0, 0.6, 1], extrapolate: 'clamp' });
   const revealL = tx.interpolate({ inputRange: [-TH, -40, 0], outputRange: [1, 0.6, 0], extrapolate: 'clamp' });
   const scale = lift.interpolate({ inputRange: [0, 1], outputRange: [1, 1.035] });
-  const wrapStyle = dragging ? { zIndex: 20, elevation: 20, transform: [{ translateY: dragY }, { scale }] } : { transform: [{ scale }] };
+  const wrapStyle = dragging ? { zIndex: 20, elevation: 20, transform: [{ translateY: dragY }, { scale }] } : { transform: [{ translateY: lag }, { scale }] };
   const late = !row.done && row.overdue;
   const isNow = nowMin != null && !row.done && row.s <= nowMin && nowMin < row.e;
   const leftMin = isNow ? row.e - nowMin : 0;
@@ -142,7 +158,7 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
   const Check = (
     <Pressable onPressIn={childIn} onPress={() => cbRef.current.onToggle(row.id)} hitSlop={10} accessibilityRole="checkbox" accessibilityState={{ checked: row.done }} accessibilityLabel={(row.done ? 'Merk som ikke gjort: ' : 'Merk som gjort: ') + row.title}>
       <Animated.View style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pop }] }}>
-        {row.done ? <Image source={C.glass ? GLASS_IC.check : IMG.check[2]} style={{ width: C.glass ? 28 : 30, height: C.glass ? 28 : 30 }} /> : C.glass && act ? (
+        {row.done ? <Image source={C.glass ? GLASS_IC.check : IMG.check[2]} style={{ width: C.glass ? 28 : 30, height: C.glass ? 28 : 30, opacity: C.glass ? 0.8 : 1 }} /> : C.glass && act ? (
           <Image source={act} style={{ width: 31, height: 31 }} />
         ) : C.glass ? (
           <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: 1.5, borderColor: row.imp ? C.imp : C.dark ? 'rgba(255,255,255,0.35)' : 'rgba(120,110,210,0.38)', backgroundColor: C.dark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.75)' }} />
@@ -174,7 +190,7 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
   );
 
   return (
-    <Animated.View onLayout={e => onLayout && onLayout(row.id, e.nativeEvent.layout.y, e.nativeEvent.layout.height)} style={[{ flexDirection: 'row', gap: 10, marginBottom: compact ? 7 : 9 }, wrapStyle]}>
+    <Animated.View onLayout={moved} style={[{ flexDirection: 'row', gap: 10, marginBottom: compact ? 7 : 9 }, wrapStyle]}>
       {!compact ? (
         <View style={{ width: 42, paddingTop: 15, paddingRight: C.glass ? 4 : 0, alignItems: 'flex-end', gap: 6 }}>
           <Txt w={isNow ? 'x' : 's'} style={{ fontSize: 12, color: late ? C.imp : isNow ? C.accent : C.muted, fontVariant: ['tabular-nums'] }}>{clock(row.s)}</Txt>
@@ -189,10 +205,13 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.reveal, { backgroundColor: C.alt, opacity: revealL, alignItems: 'flex-end', paddingRight: 18 }]}>
           <View style={s.revealIn}><Txt w="x" style={s.revealTxt}>{swipeLLabel}</Txt><Icon name="move" size={17} color="#FFFFFF" stroke={2.6} /></View>
         </Animated.View>
-        <Animated.View {...pan.panHandlers} {...touch} style={[s.card, { minHeight: minH, transform: [{ translateX: tx }] }, compact && s.cardCompact, row.done && (C.glass ? s.cardDone : { opacity: 0.55 }), dragging && s.lift, expanded && s.cardOpen, isNow && s.cardNow, progress && progress.running && { borderColor: C.accent }]}>
+        <Animated.View ref={card} collapsable={false} onLayout={e => { W.current = e.nativeEvent.layout.width; }} {...pan.panHandlers} {...touch} style={[s.card, { minHeight: minH, transform: [{ translateX: tx }] }, compact && s.cardCompact, row.done && (C.glass ? s.cardDone : { opacity: 0.55 }), dragging && s.lift, expanded && s.cardOpen, isNow && s.cardNow, progress && progress.running && { borderColor: C.accent }]}>
           <View style={{ flexDirection: 'row', alignItems: compact ? 'center' : 'flex-start', gap: 11 }}>
             {Check}
-            <View style={{ flex: 1, gap: 4, paddingTop: compact ? 0 : 4, minWidth: 0 }}>
+            <View accessible={!expanded} accessibilityRole={expanded ? undefined : "button"} accessibilityLabel={row.title + (row.done ? ', gjort' : ', ' + clock(row.s)) + ', ' + fmtDur(row.min) + (row.imp ? ', viktig' : '')}
+              accessibilityActions={[{ name: 'activate', label: 'Åpne' }, { name: 'move', label: swipeLLabel || 'Flytt' }, { name: 'focus', label: 'Start fokus' }, { name: 'menu', label: 'Flere valg' }]}
+              onAccessibilityAction={e => { const c = cbRef.current, id = rowRef.current.id, k = e.nativeEvent.actionName; if (k === 'move') c.onSwipeL(id); else if (k === 'focus') c.onFocus(id); else if (k === 'menu') c.onMenu(id); else c.onOpen(id); }}
+              style={{ flex: 1, gap: 4, paddingTop: compact ? 0 : 4, minWidth: 0 }}>
               {isNow && !compact ? <Txt w="x" style={{ fontSize: 10.5, letterSpacing: 1.2, color: C.accent }}>PÅGÅR NÅ · {fmtDur(leftMin)} IGJEN</Txt> : null}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
                 <Txt w="b" numberOfLines={expanded ? 3 : compact ? 1 : 2} style={{ flex: 1, fontSize: 15, lineHeight: 20, color: row.done ? C.muted : C.text, textDecorationLine: row.done ? 'line-through' : 'none' }}>{row.title}</Txt>
@@ -235,7 +254,7 @@ export default function TaskRow({ row, density = 'compact', expanded, cb, draggi
                 <Mini icon="check" label={row.done ? 'Angre' : 'Ferdig'} onIn={childIn} onPress={() => cbRef.current.onToggle(row.id)} />
                 <Mini icon="timer" label={row.done ? 'Brukt tid' : 'Ferdig med tid'} onIn={childIn} onPress={() => cbRef.current.onLogTime(row.id)} />
                 <Mini icon="move" label={swipeLLabel} onIn={childIn} onPress={() => cbRef.current.onSwipeL(row.id)} />
-                <Mini icon="note" label="Detaljer" onIn={childIn} onPress={() => cbRef.current.onOpen(row.id)} />
+                <Mini icon="note" label="Detaljer" onIn={childIn} onPress={openIt} />
               </View>
             </View>
           ) : null}
@@ -266,8 +285,8 @@ function syncS() { const G = C.glass; if (s.__bg !== C.bg + G) { Object.assign(s
   cardCompact: { paddingVertical: 10, paddingHorizontal: 12, borderRadius: 18 },
   cardOpen: { backgroundColor: C.cardStrong, ...(G ? { borderColor: C.cardBorder, boxShadow: C.shadow, opacity: 1 } : null) },
   // Gjort: legger fra seg kortet og trer tilbake, så det som gjenstår får flatene
-  cardDone: { paddingVertical: 6, backgroundColor: 'transparent', borderColor: 'transparent', boxShadow: undefined, opacity: 0.8 },
-  time: { fontSize: 13, width: 38, textAlign: 'right' },
+  cardDone: { paddingVertical: 6, backgroundColor: 'transparent', borderColor: 'transparent', boxShadow: undefined },
+  time: { fontSize: 13, minWidth: 38, textAlign: 'right' },
   cardNow: G ? { backgroundColor: C.dark ? 'rgba(166,160,244,0.24)' : 'rgba(255,255,255,0.94)', borderColor: C.dark ? 'rgba(198,190,255,0.42)' : 'rgba(150,136,232,0.45)', boxShadow: C.shadow } : { backgroundColor: C.cardStrong, shadowColor: '#2B3060', shadowOpacity: 0.16, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 5 },
   lift: G ? { backgroundColor: C.dark ? C.solid : '#FFFFFF', boxShadow: C.shadowUp } : { backgroundColor: C.solid, shadowColor: '#0F1119', shadowOpacity: 0.28, shadowRadius: 22, shadowOffset: { width: 0, height: 14 }, elevation: 14 },
   meta: { fontSize: 12, color: C.muted, fontVariant: ['tabular-nums'] },

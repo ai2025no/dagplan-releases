@@ -13,10 +13,14 @@ export const DEFAULT_SETTINGS = {
   focusAlarm: 'alarm', focusHalf: false, focusFive: true, focusOpen: false, focusLen: 'task', focusAutoNext: true, focusLenV: 2, autoUpdate: true, focusSound: 'off', focusVolume: 0.6, theme: 'light',
   morning: true, weekReview: true, weekReviewAt: 1080, weekView: 'cards', learn: true,
   askTime: false, fridayBuffer: false, fridayBufferMin: 120, blocks: [], focusGoal: 240, pauseNudge: true, lockNotice: true,
-  palette: 'frost', sfx: true, realityCheck: true, waitDays: 3, workDays: [1, 2, 3, 4, 5], holidays: true, zones: false, privFrom: 1020, privTo: 1320, quietDays: 10
+  palette: 'frost', sfx: true, realityCheck: true, waitDays: 3, workDays: [1, 2, 3, 4, 5], holidays: true, zones: false, privFrom: 1020, privTo: 1320, quietDays: 10, calPC: 'off'
 };
 
 /** Er dette en arbeidsdag? Helg, røde dager og dager du har tatt fri er det ikke. */
+/** Én påminnelse om kvelden. Eldre oppsett hadde to: da gjelder kvelden, ellers dagsavslutningen. */
+export const wrapOn = S => !!(S.review || S.evening);
+export const wrapAt = S => S.wrapAt || (S.evening ? S.eveningAt : S.reviewAt) || 1230;
+
 export function isWorkDay(state, key) {
   const S = state.settings || {}, D = (state.days || {})[key] || {};
   if (D.off) return false;
@@ -78,6 +82,17 @@ export function dayTasks(state, key) {
 export function habitTarget(h, key) { const o = (h.tgs || []).find(x => key <= x.until); return (o ? o.v : h.target) || 1; }
 export function habitDone(h, key) { return ((h.log || {})[key] || 0) >= habitTarget(h, key); }
 export function habitOn(h, key) { if (h.off && h.off.indexOf(key) >= 0) return false; return h.repeat ? repeatMatches(h.repeat, key) : true; }
+/** Flere faste tidspunkt om dagen? Resten av logikken ligger i habits.js. */
+export const isMulti = h => (h.times || []).length > 1;
+const byAt = l => l.slice().sort((a, b) => a.at - b.at);
+
+/** Tidspunktene en dag: [{ id, at, remind, done, n, of }]. Vaner med ett klokkeslett gir én, vaner uten gir ingen. */
+export function habitSlots(h, key) {
+  const n = (h.log || {})[key] || 0, full = habitDone(h, key);
+  if (!isMulti(h)) return h.at != null ? [{ id: null, at: h.at, remind: !!h.remind, done: full, n: 1, of: 1 }] : [];
+  const T = byAt(h.times), hit = ((h.hit || {})[key] || []).filter(id => T.some(t => t.id === id)), ok = hit.length === n;
+  return T.map((t, i) => ({ id: t.id, at: t.at, remind: !!t.remind, done: full || (ok ? hit.indexOf(t.id) >= 0 : i < n), n: i + 1, of: T.length }));
+}
 
 const nextOf = (o, now) => o.find(t => t.running) || o.find(t => t.e > now) || o[0] || null;
 const ceil5 = m => Math.ceil(m / 5) * 5;
@@ -106,7 +121,7 @@ export function planDay(state, key, opts) {
   if (S.cal) fixed = fixed.concat((opts.events || []).filter(e => e.date === key && !e.allDay).map(e => Object.assign({ type: 'event' }, e)));
   if (S.lunch && !D.rest) fixed.push({ s: S.lunchAt, e: S.lunchAt + 30, title: 'Lunsj', src: '', type: 'lunch' });
   (state.habits || []).forEach(h => {
-    if (h.at != null && h.min && habitOn(h, key)) fixed.push({ s: h.at, e: h.at + h.min, title: h.name, type: 'habit', id: h.id, done: habitDone(h, key) });
+    if (h.at != null && h.min && habitOn(h, key)) habitSlots(h, key).forEach(x => fixed.push(Object.assign({ s: x.at, e: x.at + h.min, title: h.name, type: 'habit', id: h.id, done: x.done }, x.of > 1 ? { slot: x.id, n: x.n, of: x.of } : {})));
   });
   // Oppgaver fra i går som gikk forbi midnatt fortsetter her (vises som «fortsetter fra i går»)
   let carryEnd = 0;

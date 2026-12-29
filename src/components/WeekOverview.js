@@ -6,8 +6,8 @@ import { Press, Txt, st } from './ui';
 import { GlassStack } from './Charts';
 import { LET, clock, dayTitle, fmtDur, fromKey, monIdx } from '../logic/dates';
 import { haptic } from '../native/haptics';
+import { LAY as EASE } from '../native/motion';
 
-const EASE = { duration: 220, create: { type: 'easeInEaseOut', property: 'opacity' }, update: { type: 'spring', springDamping: 0.85 }, delete: { type: 'easeInEaseOut', property: 'opacity' } };
 const H = 132;
 
 /**
@@ -68,7 +68,7 @@ export default function WeekOverview({ days, plans, state, onTask, onLong, onOpe
         {P.placed.map(t => {
           const c = t.project ? projHue(state, t.project).c : C.accent;
           return (
-            <Press key={t.id} onPress={() => onTask(t.id)} onLongPress={() => onLong(t, days[sel])} delayLongPress={280}
+            <Press grow key={t.id} onPress={() => onTask(t.id)} onLongPress={() => onLong(t, days[sel])} delayLongPress={280}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, borderTopColor: C.line }}>
               <View style={{ width: 4, height: 26, borderRadius: 2, backgroundColor: c, opacity: t.done ? 0.35 : 1 }} />
               <Txt w="s" numberOfLines={1} style={{ flex: 1, fontSize: 14, color: t.done ? C.muted : C.text, textDecorationLine: t.done ? 'line-through' : 'none' }}>{t.title}</Txt>

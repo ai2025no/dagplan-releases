@@ -4,7 +4,7 @@ import { C, projHue } from '../theme';
 import { IMG, actImage } from '../assets';
 import Icon from './Icon';
 import { GlassFill } from './Charts';
-import { FadeIn, Glass, Press, Tile, Txt } from './ui';
+import { Btn, FadeIn, Glass, Press, Tile, Txt } from './ui';
 import { projectPulse } from '../logic/pulse';
 import { projectList } from '../logic/model';
 import { diffDays, todayKey } from '../logic/dates';
@@ -45,10 +45,13 @@ export default function ProjectsView({ state, nav, wide }) {
     </View>
   ));
   if (!all.length) return (
-    <Glass style={{ padding: 28, alignItems: 'center', gap: 8 }}><Image source={IMG.ill.projects} style={{ width: 150, height: 150 }} resizeMode="contain" /><Txt w="x" style={{ fontSize: 16 }}>Ingen prosjekter ennå</Txt><Txt style={{ fontSize: 13, color: C.muted, textAlign: 'center' }}>Skriv #prosjektnavn bak en oppgave, f.eks. «Logo 2 t #Nettside».</Txt></Glass>
+    <Glass style={{ padding: 28, alignItems: 'center', gap: 8 }}><Image source={IMG.ill.projects} style={{ width: 150, height: 150 }} resizeMode="contain" /><Txt w="x" style={{ fontSize: 16 }}>Ingen prosjekter ennå</Txt><Txt style={{ fontSize: 13, color: C.muted, textAlign: 'center' }}>Skriv #prosjektnavn bak en oppgave, f.eks. «Logo 2 t #Nettside», eller start med en ferdig mal.</Txt><Btn icon="list" label="Start fra en mal" onPress={() => nav.open('templates')} style={{ marginTop: 6 }} /></Glass>
   );
   return (
     <FadeIn><View style={{ gap: 12 }}>
+      <Press scale={0.98} onPress={() => nav.open('templates')} accessibilityLabel="Start et prosjekt fra en mal" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 6 }}>
+        <Tile icon="list" size={28} color={C.accent} /><Txt w="b" style={{ flex: 1, fontSize: 14 }}>Start fra en mal</Txt><Txt style={{ fontSize: 12.5, color: C.muted }}>Ny kunde, ny nettside …</Txt><Icon name="chevR" size={15} color={C.muted} />
+      </Press>
       <Group title={need.length ? need.length + ' trenger deg' : null} list={need} />
       <Group title={need.length && ok.length ? 'I rute' : null} list={ok} />
       <Group fold title="På pause" list={all.filter(p => p.status === 'pause')} />

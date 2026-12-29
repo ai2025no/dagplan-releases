@@ -23,6 +23,7 @@ export function scopeTasks(state, scope, today) {
     if (t.done) return false;
     if (scope === 'all') return !t.missed;
     if (t.repeat) return false;
+    if (scope.slice(0, 4) === 'day:') return t.date === scope.slice(4);
     if (scope === 'late') return !!t.date && t.date < t0 && !t.missed;
     if (scope === 'today') return t.date === t0;
     if (scope === 'ahead') return !!t.date && t.date > t0;
@@ -148,7 +149,7 @@ export function allProjectWeeks(state, n, today) {
   return rows.filter(r => r.total > 0).sort((a, b) => b.total - a.total);
 }
 
-/** Fordeler oppgaver utover arbeidsdagene: hver oppgave går til dagen med mest ledig tid (innen fristen). */
+/** Fordeler oppgaver utover arbeidsdagene: hver oppgave går til dagen med mest ledig tid (innen fristen). opts.first: den første dagen med plass. */
 export function spreadTasks(state, ids, fromKey, days, opts) {
   const I = {}; ids.forEach(id => { I[id] = true; });
   let s = Object.assign({}, state, { tasks: state.tasks.map(x => (I[x.id] ? Object.assign({}, x, { date: null, at: null }) : x)) });
@@ -165,7 +166,7 @@ export function spreadTasks(state, ids, fromKey, days, opts) {
     const fit = slots.filter(d => d.free >= t.min && (!t.due || d.k <= t.due)), any = fit.length ? fit : slots.filter(d => d.free >= t.min);
     if (!any.length) return;
     // Viktig eller med frist: så tidlig som mulig. Resten: dit det er best plass.
-    const d = t.imp || t.due ? any[0] : any.slice().sort((a, b) => b.free - a.free || (a.k < b.k ? -1 : 1))[0];
+    const d = t.imp || t.due || (opts && opts.first) ? any[0] : any.slice().sort((a, b) => b.free - a.free || (a.k < b.k ? -1 : 1))[0];
     d.free -= t.min; d.n++; to[t.id] = d.k; moved++;
   });
   const now = Date.now();

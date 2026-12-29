@@ -457,7 +457,7 @@ export default function StatsScreen() {
           </View>
           {postponed.map(t => (
             <View key={t.id} style={{ gap: 6 }}>
-              <Press onPress={() => nav.open('task', t.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Press grow onPress={() => nav.open('task', t.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Txt w="s" numberOfLines={1} style={{ flex: 1, fontSize: 13.5 }}>{t.title}</Txt>
                 <Txt w="b" style={{ fontSize: 12, color: C.amber }}>{t.moves}× utsatt</Txt>
               </Press>

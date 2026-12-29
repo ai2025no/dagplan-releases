@@ -5,8 +5,9 @@ import { requestWidgetUpdate } from 'react-native-android-widget';
 import { FOCUS_WIDGET, HABITS_WIDGET, STATE_KEY, WIDGET_NAME } from '../keys';
 import { migrate } from '../logic/model';
 import { planDay, widgetSnap } from '../logic/plan';
+import { tickHabit } from '../logic/habits';
 import { applyFocusLog, fPause, fSelect, fStart, liveRemain } from '../logic/focus';
-import { todayKey } from '../logic/dates';
+import { nowMin, todayKey } from '../logic/dates';
 import { cancelFocusNotice, scheduleFocusNotice } from '../native/notify';
 
 function notice(state) {
@@ -30,13 +31,7 @@ export async function widgetTaskHandler(props) {
       let changed = false;
       if (click === 'HABIT' && data.id) {
         const k = todayKey();
-        state.habits = state.habits.map(h => {
-          if (h.id !== data.id) return h;
-          const n = (h.log || {})[k] || 0, tg = h.target || 1;
-          const step = tg === 1 ? 1 : h.step || (tg >= 50 ? Math.round(tg / 10) : 1);
-          const next = n >= tg ? 0 : Math.min(tg, n + step);
-          return Object.assign({}, h, { log: Object.assign({}, h.log, { [k]: next }) });
-        });
+        state.habits = state.habits.map(h => (h.id !== data.id ? h : tickHabit(h, k, h.target || 1, nowMin())));
         changed = true;
       } else if (click === 'TOGGLE' && data.id) {
         state.tasks = state.tasks.map(t => (t.id === data.id ? Object.assign({}, t, { done: !t.done, doneAt: now }) : t));

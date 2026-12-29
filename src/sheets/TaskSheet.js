@@ -3,7 +3,7 @@ import { Image, Modal, Pressable, ScrollView, Share, TextInput, View } from 'rea
 import { C, F, HUES, hue, projHue } from '../theme';
 import Icon from '../components/Icon';
 import { MonthPick, TimePick } from '../components/DatePick';
-import { Btn, Chip, Press, Row, RowIcon, Sheet, Stepper, Swatches, Switch, Txt, st, Sheen } from '../components/ui';
+import { Btn, Chip, Press, Row, RowIcon, Sheet, Stepper, Swatches, Switch, Txt, st, Sheen, Strip } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { planDay, zoneOf } from '../logic/plan';
@@ -44,7 +44,7 @@ export default function TaskSheet() {
   const days = []; for (let i = 0; i < 7; i++) days.push(addDays(today, i));
 
   return (
-    <Sheet visible={visible && !!t} onClose={close} onSwipeH={dir => {
+    <Sheet visible={visible && !!t} grow={tid || ''} onClose={close} onSwipeH={dir => {
       const ids = P ? P.placed.map(x => x.id) : state.tasks.filter(x => !x.date && !x.repeat && !x.done).map(x => x.id);
       const i = ids.indexOf(t.id), j = i + dir;
       if (i >= 0 && j >= 0 && j < ids.length) { haptic('select'); nav.open('task', ids[j]); }
@@ -73,17 +73,17 @@ export default function TaskSheet() {
               <Press key={l} onPress={fn} style={[{ flex: 1, height: 68, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 6 }, C.glass && { height: 80, borderRadius: 22, gap: 4 }, on ? st.ink : C.glass ? st.chipBg : st.field]}>
                 {on ? <Sheen r={C.glass ? 22 : 18} /> : null}
                 {C.glass && GLASS_IC[ic] ? <Image source={GLASS_IC[ic]} style={{ width: 38, height: 38 }} /> : <Icon name={ic} size={20} color={on ? '#FFFFFF' : C.text} />}
-                <Txt w="b" style={{ fontSize: 11.5, color: on ? '#FFFFFF' : C.text }}>{l}</Txt>
+                <Txt w="b" maxFontSizeMultiplier={C.glass ? 1.2 : undefined} numberOfLines={C.glass ? 1 : undefined} style={{ fontSize: 11.5, color: on ? '#FFFFFF' : C.text }}>{l}</Txt>
               </Press>
             ))}
           </View>
 
-          <Stepper big value={fmtDur(t.min)} sub="anslått tid" labels={['15 minutter mindre', '15 minutter mer']}
-            onMinus={() => A.patch(t.id, { min: Math.max(5, t.min - 15) })} onPlus={() => A.patch(t.id, { min: Math.min(600, t.min + 15) })} />
+          <Stepper big value={fmtDur(t.min)} sub="anslått tid" labels={['Kortere', 'Lengre']}
+            onMinus={() => A.patch(t.id, { min: Math.max(5, t.min - (t.min > 60 ? 15 : 5)) })} onPlus={() => A.patch(t.id, { min: Math.min(600, t.min + (t.min >= 60 ? 15 : 5)) })} />
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+          <Strip>
             {[10, 15, 30, 45, 60, 90, 120, 180].map(m => <Chip key={m} small label={m < 60 ? m + ' min' : String(m / 60).replace('.', ',') + ' t'} active={t.min === m} onPress={() => A.patch(t.id, { min: m })} />)}
-          </ScrollView>
+          </Strip>
 
           {est && !t.done && Math.abs(est.min - t.min) >= 10 ? (
             <Press scale={0.98} onPress={() => { A.patch(t.id, { min: est.min }); haptic('select'); }} accessibilityLabel={'Bruk lært varighet ' + fmtDur(est.min)}
@@ -99,11 +99,11 @@ export default function TaskSheet() {
 
           <View style={{ gap: 8 }}>
             <Txt w="b" style={{ fontSize: 13, color: C.muted }}>Dag</Txt>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            <Strip>
               <Chip small label="Innboks" icon="inbox" active={!t.date} onPress={() => A.moveTask(t.id, null)} />
               {days.map(k => <Chip key={k} small label={k === today ? 'I dag' : k === addDays(today, 1) ? 'I morgen' : dayTitle(k).slice(0, 3) + ' ' + shortDate(k).split('.')[0]} active={t.date === k} onPress={() => A.moveTask(t.id, k)} />)}
               <Chip small icon="cal" label={t.date && days.indexOf(t.date) < 0 ? shortDate(t.date) : 'Velg dato'} active={pick === 'day' || (!!t.date && days.indexOf(t.date) < 0)} onPress={() => setPick(pick === 'day' ? null : 'day')} />
-            </ScrollView>
+            </Strip>
             {pick === 'day' ? <MonthPick value={t.date} dot={k => state.tasks.some(x => x.date === k && !x.repeat)} onPick={k => { setPick(null); A.moveTask(t.id, k); }} /> : null}
           </View>
 
@@ -203,13 +203,13 @@ export default function TaskSheet() {
             <>
           <View style={{ gap: 8 }}>
             <Txt w="b" style={{ fontSize: 13, color: C.muted }}>Frist {t.due ? '· ' + dueLabel(t.due) : ''}</Txt>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            <Strip>
               <Chip small label="Ingen" active={!t.due} onPress={() => A.patch(t.id, { due: null })} />
               {[[today, 'I dag'], [addDays(today, 1), 'I morgen'], [nextDow(today, 5), 'Fredag'], [addDays(today, 7), 'Om 1 uke'], [addDays(today, 14), 'Om 2 uker'], [addDays(today, 30), 'Om 1 mnd']].map(([k, l]) => (
                 <Chip key={l} small label={l} active={t.due === k} onPress={() => { A.patch(t.id, { due: k }); haptic('select'); }} />
               ))}
               <Chip small icon="cal" label="Velg dato" active={pick === 'due'} onPress={() => setPick(pick === 'due' ? null : 'due')} />
-            </ScrollView>
+            </Strip>
             {pick === 'due' ? <MonthPick value={t.due} min={today} onPick={k => { setPick(null); A.patch(t.id, { due: k }); }} /> : null}
             {t.due ? <Txt style={{ fontSize: 11.5, color: C.muted }}>{dateLabel(t.due)} · smart-plan tar den først når det er 2 dager igjen</Txt> : null}
           </View>
@@ -222,11 +222,11 @@ export default function TaskSheet() {
                 <Txt style={{ fontSize: 11.5, color: C.muted }}>{t.remind == null ? 'Ingen egen påminnelse' : (t.alarm ? 'Alarm ' : 'Varsel ') + (t.remind ? t.remind + ' min før start' : 'når den starter') + (pt ? ' · ' + clock((pt.s - t.remind + 1440) % 1440) : '')}</Txt>
               </View>
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            <Strip bleed={12}>
               {[[null, 'Av'], [0, 'Ved start'], [5, '5 min før'], [15, '15 min før'], [30, '30 min før'], [60, '1 t før']].map(([m, l]) => (
                 <Chip key={l} small label={l} active={t.remind === m || (m === null && t.remind == null)} onPress={() => { A.patch(t.id, { remind: m }); haptic('select'); }} />
               ))}
-            </ScrollView>
+            </Strip>
             {t.remind != null ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 <View style={{ flex: 1 }}>
@@ -241,10 +241,10 @@ export default function TaskSheet() {
           {t.date && sameDay.length ? (
             <View style={{ gap: 8 }}>
               <Txt w="b" style={{ fontSize: 13, color: C.muted }}>Kan ikke starte før</Txt>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+              <Strip>
                 <Chip small label="Ingen" active={!t.after} onPress={() => A.patch(t.id, { after: null })} />
                 {sameDay.map(x => <Chip key={x.id} small icon={t.after === x.id ? 'check' : undefined} label={x.title.length > 24 ? x.title.slice(0, 23) + '…' : x.title} active={t.after === x.id} onPress={() => { A.patch(t.id, { after: x.id }); haptic('select'); }} />)}
-              </ScrollView>
+              </Strip>
             </View>
           ) : null}
 

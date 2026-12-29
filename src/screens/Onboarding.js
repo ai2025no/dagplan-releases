@@ -11,8 +11,10 @@ import { initNotifications } from '../native/notify';
 import { haptic } from '../native/haptics';
 
 
+// g/gb: teksten i Glass, skrevet slik appen viser tid (Klassisk er uendret)
 const PAGES = [
-  { img: 0, t: 'Skriv det som du tenker det', b: '«Tilbud 2T», «Ring Per 15M kl14», «Trening 45M hverdager». Dagplan forstår tid, dag og gjentakelser.' },
+  { img: 0, t: 'Skriv det som du tenker det', b: '«Tilbud 2T», «Ring Per 15M kl14», «Trening 45M hverdager». Dagplan forstår tid, dag og gjentakelser.',
+    g: 'Skriv som du tenker', gb: '«Tilbud 2 t», «Ring Per 15 min kl 14», «Trening 45 min hverdager». Dagplan forstår tid, dag og gjentakelser.' },
   { img: 1, t: 'Dagen legger seg selv', b: 'Trykk ✦ for å planlegge viktigst først. Dra oppgaver for å flytte – resten av dagen oppdateres med en gang.' },
   { img: 2, t: 'Fokus som husker', b: 'Bytt mellom oppgaver uten å miste tiden. Kommer du tilbake, fortsetter du der du slapp.' }
 ];
@@ -21,8 +23,8 @@ export default function Onboarding() {
   const { state, A } = useStore();
   const insets = useSafeAreaInsets();
   const { width: W, height: Hh } = useWindowDimensions(); // følger med når telefonen brettes
-  const zoom = C.glass && W >= 700 ? 1.6 : 1;
-  const top = C.glass ? Math.min(W * 1.15, Hh * 0.58) : W * 1.15, box = Math.min(W * 0.86, 460); // brettet ut: hold demoen og teksten på skjermen
+  const zoom = C.glass && W >= 700 ? 1.6 : C.glass ? 1.25 : 1;
+  const top = C.glass ? Math.min(W * 1.15, Hh * (W >= 700 ? 0.58 : 0.46)) : W * 1.15, box = Math.min(W * 0.86, 460); // brettet ut: hold demoen og teksten på skjermen
   const x = useRef(new Animated.Value(0)).current;
   const ref = useRef(null);
   const [page, setPage] = useState(0);
@@ -48,8 +50,8 @@ export default function Onboarding() {
               </View>
               <View style={{ paddingHorizontal: 28, marginTop: C.glass ? 0 : -40, width: '100%', maxWidth: C.glass ? 560 : undefined, alignSelf: 'center' }}>
                 <View style={[st.glass, { borderRadius: 28, padding: 22, gap: 10 }]}>
-                  <Txt w="x" style={{ fontSize: 25, letterSpacing: -0.6 }}>{p.t}</Txt>
-                  <Txt style={{ fontSize: 14.5, lineHeight: 22, color: C.muted }}>{p.b}</Txt>
+                  <Txt w="x" style={{ fontSize: 25, letterSpacing: -0.6 }}>{(C.glass && p.g) || p.t}</Txt>
+                  <Txt style={{ fontSize: 14.5, lineHeight: 22, color: C.muted }}>{(C.glass && p.gb) || p.b}</Txt>
                 </View>
               </View>
             </View>

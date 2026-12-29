@@ -4,7 +4,7 @@ import { C } from '../theme';
 import { IMG } from '../assets';
 import Icon from '../components/Icon';
 import { MonthPick } from '../components/DatePick';
-import { Btn, Chip, Press, RowIcon, Sheet, Txt, st } from '../components/ui';
+import { Btn, Chip, Press, RowIcon, Sheet, Txt, st, artPad } from '../components/ui';
 import { useStore } from '../store';
 import { useNav } from '../nav';
 import { addDays, cap, dateLabel, dayTitle, fmtDur, todayKey } from '../logic/dates';
@@ -50,8 +50,8 @@ export function NewDaySheet() {
   const what = all ? (n === 1 ? 'den' : n === 2 ? 'begge' : 'alle ' + n) : n + ' valgte';
   const openToday = state.tasks.filter(t => t.date === today && !t.done && !t.repeat).length;
   return (
-    <Sheet visible={visible} onClose={() => { A.clearCarryNote(); nav.close(); }} title="Ny dag" header={ww >= 600 ? <Image source={IMG.ill.planned} style={{ width: 80, height: 80, alignSelf: 'center' }} resizeMode="contain" /> : null}>
-      <Txt style={{ fontSize: 13.5, color: C.muted, marginTop: -8, lineHeight: 20 }}>
+    <Sheet visible={visible} onClose={() => { A.clearCarryNote(); nav.close(); }} title="Ny dag" art={C.glass || ww >= 600 ? IMG.ill.planned : null} artSize={80}>
+      <Txt style={[{ fontSize: 13.5, color: C.muted, marginTop: -8, lineHeight: 20 }, artPad()]}>
         {list.length ? plur(list.length, 'oppgave', 'oppgaver') + ' fra ' + (days.length === 1 ? dayTitle(days[0]).toLowerCase() : 'de siste dagene') + ' ble ikke gjort. ' : appt.length ? '' : 'Ingenting henger igjen. '}
         {openToday ? 'I dag har du ' + plur(openToday, 'oppgave', 'oppgaver') + ' fra før.' : 'Dagen i dag er blank.'}
       </Txt>
@@ -123,6 +123,9 @@ export function CleanSheet() {
   const visible = !!nav.sheet && nav.sheet.kind === 'clean';
   const [ask, setAsk] = useState(null);
   useEffect(() => { if (visible) setAsk(null); }, [visible]);
+  // Står du på en annen dag, er det den du vil rydde: den ligger øverst
+  const at = visible ? (typeof nav.sheet.id === 'string' && nav.sheet.id) || (nav.tab === 'day' ? nav.date : null) : null;
+  const areas = at && at !== todayKey() ? [['day:' + at, dayTitle(at), 'cal']].concat(AREAS) : AREAS;
   const count = k => (visible ? scopeTasks(state, k).length : 0);
   const total = count('all');
   // Mange på en gang krever to trykk. Små ryddinger går rett på (kan angres).
@@ -134,7 +137,7 @@ export function CleanSheet() {
     <Sheet visible={visible} onClose={nav.close} title="Rydd">
       <Txt style={{ fontSize: 13.5, color: C.muted, marginTop: -8, lineHeight: 20 }}>Gjelder det som ikke er gjort. Ferdige oppgaver, vaner og innstillinger blir liggende.</Txt>
       <View style={[st.glass, { borderRadius: 24, overflow: 'hidden' }]}>
-        {AREAS.map(([k, l, ic], i) => {
+        {areas.map(([k, l, ic], i) => {
           const n = count(k);
           return (
             <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingLeft: 14, paddingRight: 10, borderTopWidth: i ? 1 : 0, borderTopColor: C.line, opacity: n ? 1 : 0.5 }}>
@@ -172,8 +175,8 @@ export function PauseSheet() {
   const move = to => state.tasks.filter(t => t.date && t.date >= from && t.date <= to && !t.done && !t.repeat && !t.tplId && t.at == null).length;
   const sub = to => { const n = move(to); return (n ? plur(n, 'oppgave', 'oppgaver') + ' venter til ' + dateLabel(addDays(to, 1)) : 'Ingenting å flytte'); };
   return (
-    <Sheet visible={visible} onClose={nav.close} title="Ta fri" header={<Image source={IMG.ill.evening} style={{ width: 92, height: 92, alignSelf: 'center' }} resizeMode="contain" />}>
-      <Txt style={{ fontSize: 13.5, color: C.muted, marginTop: -8, lineHeight: 20 }}>Planen venter, vanerekkene er trygge, og appen maser ikke. Avtaler med fast tid blir liggende.</Txt>
+    <Sheet visible={visible} onClose={nav.close} title="Ta fri" art={IMG.ill.evening} artSize={92}>
+      <Txt style={[{ fontSize: 13.5, color: C.muted, marginTop: -8, lineHeight: 20 }, artPad()]}>Planen venter, vanerekkene er trygge, og appen maser ikke. Avtaler med fast tid blir liggende.</Txt>
       {isOff(state, from) ? <Btn icon="sun" label="Start dagen likevel" onPress={() => { A.unpause(from); nav.close(); }} /> : (
         <View style={[st.glass, { borderRadius: 24, overflow: 'hidden' }]}>
           <Choice icon="moon" title={from === today ? 'Bare i dag' : 'Bare ' + dateLabel(from)} sub={sub(from)} onPress={() => go(from)} />

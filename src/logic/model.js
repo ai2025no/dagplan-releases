@@ -10,7 +10,12 @@ export const FOCUS0 = { taskId: null, len: 25, remain: 1500, running: false, end
 export function projName(state, name) {
   const n = String(name || '').trim(); if (!n) return '';
   const low = n.toLocaleLowerCase('nb'), same = k => k && k.trim().toLocaleLowerCase('nb') === low;
-  return Object.keys(state.projects || {}).find(same) || (state.tasks.find(t => same(t.project)) || {}).project || n;
+  const hit = Object.keys(state.projects || {}).find(same) || (state.tasks.find(t => same(t.project)) || {}).project;
+  if (hit) return hit;
+  // «#øk» er Økonomi når bare ett prosjekt begynner slik
+  const all = {}; Object.keys(state.projects || {}).forEach(k => { all[k] = 1; }); state.tasks.forEach(t => { if (t.project) all[t.project] = 1; });
+  const st = low.length >= 2 ? Object.keys(all).filter(k => k.toLocaleLowerCase('nb').indexOf(low) === 0) : [];
+  return st.length === 1 ? st[0] : n;
 }
 
 export function makeTask(p, extra) {

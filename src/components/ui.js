@@ -7,21 +7,37 @@ import { Circle } from "react-native-svg";
 import { C, F, PEARL, RAD, WG, pearl as pearlAt, solidShadow } from '../theme';
 import Icon from './Icon';
 import { haptic } from '../native/haptics';
-import { ms, still, useStill } from '../native/motion';
+import { T, measureNode, ms, openFrom, still, takeFrom, useStill } from '../native/motion';
 
+/** All tekst. I Glass er 11,5 minste størrelse, og store skriftstørrelser fra telefonen følges til 1,4 (titler 1,2) så radene holder. */
+export const MIN_FS = 11.5;
 export function Txt({ style, w = 'm', children, ...rest }) {
-  return <Text {...rest} style={[{ fontFamily: F[C.glass ? WG[w] || w : w], color: C.text, fontSize: 15 }, style]}>{children}</Text>;
+  if (!C.glass) return <Text {...rest} style={[{ fontFamily: F[w], color: C.text, fontSize: 15 }, style]}>{children}</Text>;
+  const fs = (StyleSheet.flatten(style) || {}).fontSize || 15;
+  return <Text maxFontSizeMultiplier={fs >= 24 ? 1.2 : 1.4} {...rest} style={[{ fontFamily: F[WG[w] || w], color: C.text, fontSize: 15 }, style, fs < MIN_FS && { fontSize: MIN_FS }]}>{children}</Text>;
 }
 
-export function Label({ children, style }) {
-  return <Txt w="b" style={[{ fontSize: 11, letterSpacing: C.glass ? 1.3 : 1.6, color: C.muted, textTransform: 'uppercase' }, style]}>{children}</Txt>;
+/** Vannrett rad med valg: i Glass går den helt ut til kanten av arket, og skyggene kuttes ikke. bleed = margen rundt. */
+export function Strip({ children, bleed = 20, wide, style, contentContainerStyle, ...rest }) {
+  const out = C.glass || wide;
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" {...rest}
+      style={[out && { marginHorizontal: -bleed }, C.glass && { marginVertical: -8, flexGrow: 0 }, style]}
+      contentContainerStyle={[{ gap: 6 }, out && { paddingHorizontal: bleed }, C.glass && { paddingVertical: 8 }, contentContainerStyle]}>{children}</ScrollView>
+  );
+}
+
+export function Label({ children, style, numberOfLines }) {
+  return <Txt w="b" numberOfLines={numberOfLines} style={[{ fontSize: 11, letterSpacing: C.glass ? 1.3 : 1.6, color: C.muted, textTransform: 'uppercase' }, style]}>{children}</Txt>;
 }
 
 import Toast from './Toast';
 
-export function Press({ style, children, scale = 0.96, ...rest }) {
+/** `grow`: arket som åpnes ved trykk, vokser ut fra denne flaten. */
+export function Press({ style, children, scale = 0.96, grow, ...rest }) {
+  const ref = useRef(null);
   return (
-    <Pressable {...rest} style={({ pressed }) => [typeof style === 'function' ? style({ pressed }) : style, pressed && { transform: [{ scale }], opacity: 0.88 }]}>
+    <Pressable accessibilityRole="button" {...rest} {...(grow ? { ref, onPress: () => openFrom(ref, rest.onPress) } : null)} style={({ pressed }) => [typeof style === 'function' ? style({ pressed }) : style, pressed && { transform: [{ scale }], opacity: 0.88 }]}>
       {children}
     </Pressable>
   );
@@ -70,6 +86,13 @@ export function Chip({ label, icon, onPress, onLongPress, active, style, small, 
 
 export function Btn({ label, icon, onPress, kind = 'ink', style, disabled }) {
   const ink = kind === 'ink';
+  const idle = disabled && C.glass; // avslått: stille flate med lesbar tekst, ikke en utvasket knapp
+  if (idle) return (
+    <View accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: true }} style={[st.btn, { borderWidth: 1, borderColor: 'transparent', backgroundColor: C.ghost }, style]}>
+      {icon ? <Icon name={icon} size={15} color={C.muted} stroke={2.1} /> : null}
+      <Txt w="b" style={{ fontSize: 13, color: C.muted }}>{label}</Txt>
+    </View>
+  );
   const fg = ink ? '#FFFFFF' : kind === 'danger' ? '#FFFFFF' : C.text;
   return (
     <Press onPress={disabled ? undefined : onPress} accessibilityRole="button" accessibilityLabel={label}
@@ -355,11 +378,20 @@ export function BottomFade({ name, height, flat }) {
  * Mens innholdet står øverst styres scrollingen av gesten (så vi kan skille «lukk» fra «scroll»);
  * så snart du har scrollet ned, tar den vanlige, native scrollingen over.
  */
+// Fargen nederst i et ark (C.sheet med auroraen over), brukt til å tone innholdet ut bak navigasjonslinja
+const sheetFoot = () => { const a = C.sheet, b = glassBg('default', C.dark)[1], k = C.dark ? 0.55 : 0.5, p = (h, i) => parseInt(h.slice(i, i + 2), 16); return '#' + [1, 3, 5].map(i => Math.round(p(a, i) * (1 - k) + p(b, i) * k).toString(16).padStart(2, '0')).join(''); };
 // Inne i et Modal-vindu måles navigasjonslinja ofte til 0. Vi husker målet fra hovedvinduet og bruker det største.
 const LAST_INSETS = { bottom: 0 };
 export function rememberInsets(i) { if (i && i.bottom > LAST_INSETS.bottom) LAST_INSETS.bottom = i.bottom; }
 
-export function Sheet({ visible, onClose, children, title, onSwipeH, header }) {
+/** Luft til høyre for teksten rett under tittelen når arket har bilde. */
+export const artPad = () => (C.glass ? { paddingRight: 86 } : null);
+/** `grow`: id-en til det arket viser. Er raden det ble åpnet fra målt (openFrom), vokser arket ut fra den og tilbake igjen. */
+/** art = lite bilde til høyre på tittellinja (Glass). Klassisk viser det midtstilt over tittelen, som før. */
+export function Sheet({ visible, onClose, children: kids, title: head, onSwipeH, header: top, grow, art: pic, artSize = 104 }) {
+  // Innholdet beholdes mens arket lukkes, ellers klapper det sammen til en tom stripe
+  const last = useRef({}); if (visible) last.current = { kids, head, top, grow, pic };
+  const { kids: children, head: title, top: header, pic: art } = last.current;
   const insets = useSafeAreaInsets();
   const navBar = Math.max(insets.bottom, LAST_INSETS.bottom, 16);
   const y = useRef(new Animated.Value(800)).current;
@@ -369,18 +401,50 @@ export function Sheet({ visible, onClose, children, title, onSwipeH, header }) {
   const scrollRef = useRef(null);
   const g = useRef({ sy: 0, max: 0, viewH: 0, contentH: 0, start: 0, mode: null, on: false }).current;
   const cb = useRef({}); cb.current = { onClose, onSwipeH };
+  // Vokser fra raden: gr går fra 0 (raden) til 1 (arket). geo er forskjellen mellom dem.
+  const gr = useRef(new Animated.Value(1)).current;
+  const [geo, setGeo] = useState(null);
+  const m = useRef({ from: null, key: null, wait: null, box: null, at: 0 }).current;
+  const geoOf = f => {
+    const b = m.box, sx = f.w / b.width, sy = f.h / b.height, dy = f.y + f.h / 2 - b.y - b.height / 2;
+    // top: innholdet skaleres likt i begge retninger (ingen klemt tekst) og følger flatens overkant
+    return { sx, sy, dx: f.x + f.w / 2 - b.x - b.width / 2, dy, top: dy + (b.height / 2) * (sx - sy) };
+  };
+  const slideIn = () => { gr.setValue(1); setGeo(null); y.setValue(800); Animated.spring(y, { toValue: 0, useNativeDriver: true, damping: 24, stiffness: 230, mass: 0.9 }).start(); };
+  const gone = ({ finished }) => { if (finished) setShow(false); }; // åpnet på nytt underveis: ikke skjul
+  const slideOut = () => { const flick = g.flick; g.flick = false; Animated.timing(y, { toValue: 900, duration: ms(T.out), easing: flick ? Easing.linear : Easing.in(Easing.quad), useNativeDriver: true }).start(gone); };
+  const onBox = e => {
+    m.box = e.nativeEvent.layout;
+    if (m.wait && m.box.height > 120) { clearTimeout(m.wait); m.wait = null; setGeo(Object.assign(geoOf(m.from.rect), { to: 1 })); }
+  };
+  useEffect(() => {
+    if (!geo) return;
+    Animated.timing(gr, { toValue: geo.to, duration: geo.to ? T.sheet : T.out + 20, easing: geo.to ? Easing.out(Easing.cubic) : Easing.inOut(Easing.quad), useNativeDriver: true }).start(geo.to ? undefined : gone);
+    if (!geo.to) Animated.timing(y, { toValue: 0, duration: T.out, useNativeDriver: true }).start();
+  }, [geo]);
+  useEffect(() => () => clearTimeout(m.wait), []);
   const setOn = v => { if (g.on !== v) { g.on = v; setScrollOn(v); } };
   const scrollTo = (v, animated) => { if (scrollRef.current) scrollRef.current.scrollTo({ y: v, animated: !!animated }); };
 
   useEffect(() => {
     if (visible) {
-      setShow(true);
-      y.setValue(800); x.setValue(0);
-      g.sy = 0; setOn(false);
-      if (still()) { y.setValue(0); return; }
-      Animated.spring(y, { toValue: 0, useNativeDriver: true, damping: 24, stiffness: 230, mass: 0.9 }).start();
+      setShow(true); m.open = true; m.at = Date.now(); // et raskt dobbelttrykk skal ikke lukke arket igjen
+      g.flick = false;
+      x.setValue(0); g.sy = 0; setOn(false); clearTimeout(m.wait); m.wait = null;
+      m.from = grow != null ? takeFrom() : null; m.key = grow;
+      if (still()) { gr.setValue(1); y.setValue(0); return; }
+      if (!m.from) { slideIn(); return; }
+      setGeo(null); gr.setValue(0); y.setValue(0);
+      m.wait = setTimeout(() => { m.wait = null; m.from = null; slideIn(); }, 260);
     } else if (show) {
-      Animated.timing(y, { toValue: 900, duration: ms(220), easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(() => setShow(false));
+      m.open = false; clearTimeout(m.wait); m.wait = null;
+      const f = m.from;
+      if (still() || !f || !m.box || last.current.grow !== m.key) { gr.setValue(1); slideOut(); return; }
+      measureNode(f.node, b => {
+        if (m.open) return;
+        // Raden er borte eller rullet ut av syne: gli ned som vanlig
+        if (!b || b.y < 0 || b.y + 20 > m.box.y + m.box.height) slideOut(); else setGeo(Object.assign(geoOf(b), { to: 0 }));
+      });
     }
   }, [visible]);
 
@@ -419,7 +483,7 @@ export function Sheet({ visible, onClose, children, title, onSwipeH, header }) {
       if (g.mode === 'h') { swipeH(gs); return; }
       const want = g.start - gs.dy;
       if (want < 0) {
-        if (-want > 110 || (-want > 24 && gs.vy > 0.9)) cb.current.onClose(); else settle();
+        if (-want > 110 || (-want > 24 && gs.vy > 0.9)) { g.flick = true; cb.current.onClose(); } else settle();
         return;
       }
       settle();
@@ -437,37 +501,49 @@ export function Sheet({ visible, onClose, children, title, onSwipeH, header }) {
     onPanResponderMove: (e, gs) => { if (Math.abs(gs.dx) > Math.abs(gs.dy) && cb.current.onSwipeH) x.setValue(gs.dx * 0.6); else y.setValue(Math.max(0, gs.dy)); },
     onPanResponderRelease: (e, gs) => {
       if (Math.abs(gs.dx) > Math.abs(gs.dy)) { swipeH(gs); return; }
-      if (gs.dy > 110 || (gs.dy > 24 && gs.vy > 0.9)) cb.current.onClose(); else settle();
+      if (gs.dy > 110 || (gs.dy > 24 && gs.vy > 0.9)) { g.flick = true; cb.current.onClose(); } else settle();
     },
     onPanResponderTerminate: () => settle()
   }), []);
 
   const onScroll = e => { g.sy = e.nativeEvent.contentOffset.y; };
   const atRest = e => { const v = e.nativeEvent.contentOffset.y; g.sy = v; if (v <= 1) setOn(false); };
-  const measure = () => { g.max = Math.max(0, g.contentH - g.viewH); };
+  const [long, setLong] = useState(false); // innholdet er lengre enn arket: ton det ut nederst
+  const measure = () => { g.max = Math.max(0, g.contentH - g.viewH); if (g.viewH) setLong(g.max > 8); };
 
   if (!show) return null;
+  const gi = (inputRange, outputRange) => gr.interpolate({ inputRange, outputRange });
+  const bg = C.glass ? <Image source={glassBg('default', C.dark)[0]} resizeMode="cover" style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', borderTopLeftRadius: RAD.sheet, borderTopRightRadius: RAD.sheet, opacity: C.dark ? 0.55 : 0.5 }]} /> : null;
+  const plate = last.current.grow != null, k = geo || { sx: 1, sy: 1, dx: 0, dy: 0, top: 0 };
+  const Body = plate ? Animated.View : React.Fragment;
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: C.scrim, opacity: y.interpolate({ inputRange: [0, 700], outputRange: [1, 0], extrapolate: 'clamp' }) }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Lukk" />
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: C.scrim, opacity: Animated.multiply(gr, y.interpolate({ inputRange: [0, 700], outputRange: [1, 0], extrapolate: 'clamp' })) }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => { if (Date.now() - m.at > 350) onClose(); }} accessibilityLabel="Lukk" />
       </Animated.View>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'flex-end' }} pointerEvents="box-none">
-        <Animated.View {...pan.panHandlers} style={[st.sheet, { paddingBottom: navBar, transform: [{ translateY: y }, { translateX: x }] }]}>
-          {C.glass ? <Image source={glassBg('default', C.dark)[0]} resizeMode="cover" style={[StyleSheet.absoluteFill, { width: '100%', height: '100%', borderTopLeftRadius: RAD.sheet, borderTopRightRadius: RAD.sheet, opacity: C.dark ? 0.55 : 0.5 }]} /> : null}
+        <Animated.View {...pan.panHandlers} pointerEvents={visible ? 'auto' : 'none'} onLayout={onBox} style={[st.sheet, plate && { backgroundColor: 'transparent' }, { paddingBottom: C.glass ? 0 : navBar, transform: [{ translateY: y }, { translateX: x }] }]}>
+          {plate ? (
+            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden', backgroundColor: C.sheet, borderTopLeftRadius: C.glass ? RAD.sheet : 30, borderTopRightRadius: C.glass ? RAD.sheet : 30, opacity: gi([0, 0.12, 1], [0, 1, 1]), transform: [{ translateX: gi([0, 1], [k.dx, 0]) }, { translateY: gi([0, 1], [k.dy, 0]) }, { scaleX: gi([0, 1], [k.sx, 1]) }, { scaleY: gi([0, 1], [k.sy, 1]) }] }]}>{bg}</Animated.View>
+          ) : bg}
+          <Body {...(plate ? { style: { flexShrink: 1, opacity: gi([0, 0.55, 0.92, 1], [0, 0, 1, 1]), transform: [{ translateX: gi([0, 1], [k.dx, 0]) }, { translateY: gi([0, 1], [k.top, 0]) }, { scale: gi([0, 1], [k.sx, 1]) }] } } : null)}>
           <View {...headPan.panHandlers} style={{ paddingBottom: 4 }}>
             <View style={st.grabber} />
             {header || null}
-            {title ? <Txt w="x" style={{ fontSize: C.glass ? 24 : 22, letterSpacing: C.glass ? -0.7 : -0.4, marginBottom: 4 }}>{title}</Txt> : null}
+            {art && !C.glass ? <Image source={art} style={{ width: artSize, height: artSize, alignSelf: 'center' }} resizeMode="contain" /> : null}
+            {title ? <Txt w="x" style={{ fontSize: C.glass ? 24 : 22, letterSpacing: C.glass ? -0.7 : -0.4, marginBottom: 4, paddingRight: art && C.glass ? 92 : 0 }}>{title}</Txt> : null}
+            {art && C.glass ? <Image source={art} pointerEvents="none" style={{ position: 'absolute', right: 0, top: 0, width: 80, height: 80 }} resizeMode="contain" /> : null}
           </View>
           <ScrollView ref={scrollRef} scrollEnabled={scrollOn} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
             overScrollMode="never" bounces={false} scrollEventThrottle={16} onScroll={onScroll}
             onScrollEndDrag={atRest} onMomentumScrollEnd={atRest}
             onLayout={e => { g.viewH = e.nativeEvent.layout.height; measure(); }}
             onContentSizeChange={(w, h) => { g.contentH = h; measure(); }}
-            style={C.glass ? { marginHorizontal: -20 } : null} contentContainerStyle={[{ paddingBottom: 28, paddingTop: 8, gap: 14 }, C.glass && { paddingHorizontal: 20 }]}>
+            style={C.glass ? { marginHorizontal: -20 } : null} contentContainerStyle={[{ paddingBottom: 28, paddingTop: 8, gap: 14 }, C.glass && { paddingHorizontal: 20, paddingBottom: 28 + navBar }]}>
             {children}
           </ScrollView>
+          {C.glass && long ? <Image pointerEvents="none" source={IMG.fade} resizeMode="stretch" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: navBar + 22, tintColor: sheetFoot() }} /> : null}
+          </Body>
         </Animated.View>
       </KeyboardAvoidingView>
       <Toast sheet={navBar} />
@@ -507,7 +583,7 @@ export function Row({ icon, label, hint, onPress, color, last }) {
 
 export function FadeIn({ delay = 0, children, style, from = 14 }) {
   const a = useRef(new Animated.Value(0)).current;
-  useEffect(() => { if (still()) { a.setValue(1); return; } Animated.timing(a, { toValue: 1, duration: 420, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }, []);
+  useEffect(() => { if (still()) { a.setValue(1); return; } Animated.timing(a, { toValue: 1, duration: T.page, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }, []);
   return <Animated.View style={[style, { opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }] }]}>{children}</Animated.View>;
 }
 
@@ -580,7 +656,7 @@ export function Scrub({ value, max, onChange, color, step }) {
 }
 
 /** Tidsvelger: trykk tallet for å skrive inn (45, 1:30, 1t30), dra på linja, eller trykk et hurtigvalg. */
-export function DurationPicker({ value, onChange, max, color, chips, sub, big = 44 }) {
+export function DurationPicker({ value, onChange, max, color, chips, sub, big = 44, bleed = 12 }) {
   const [typing, setTyping] = useState(false);
   const [txt, setTxt] = useState('');
   const mx = Math.max(max || 120, Math.ceil(((value || 0) * 1.25) / 30) * 30);
@@ -602,9 +678,9 @@ export function DurationPicker({ value, onChange, max, color, chips, sub, big = 
       </View>
       <Scrub value={value} max={mx} onChange={onChange} color={color} />
       {chips && chips.length ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+        <Strip bleed={bleed}>
           {chips.map(c => <Chip key={c.label} small label={c.label} active={c.value === value} onPress={() => { haptic('select'); onChange(c.value); }} />)}
-        </ScrollView>
+        </Strip>
       ) : null}
     </View>
   );
