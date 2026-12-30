@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Image, LayoutAnimation, ScrollView, Share, TextInput, View } from 'react-native';
+import { Image, LayoutAnimation, Platform, ScrollView, Share, TextInput, View } from 'react-native';
 import { ACCENTS, C, F, HUES, hue, PALETTES, habitHue, projHue, solidShadow } from '../theme';
 import { exportBackup, pickBackup } from '../native/backup';
 import CopyList from '../components/CopyList';
@@ -49,6 +49,7 @@ function Group({ title, children, hint }) {
     </View>
   );
 }
+const IOS = Platform.OS === 'ios'; // widgeter, låseskjerm-nedtelling og APK-oppdatering finnes bare på Android
 const Sep = () => <View style={{ height: 1, backgroundColor: C.line, marginLeft: 44 }} />;
 /** Levende forhåndsvisning av utseendet – endrer seg med en gang du trykker på et tema eller en farge. */
 function ThemePreview() {
@@ -119,7 +120,7 @@ export function SettingsSheet() {
     { key: 'backup', title: 'Sikkerhetskopi', icon: 'inbox', tint: T.skifer, sub: 'Automatisk hver dag · del eller gjenopprett' },
     { key: 'other', title: 'Lyd, vibrasjon og mer', icon: 'drop', tint: T.hav, sub: (S.sfx !== false ? 'lyder' : 'stille') + ' · ' + (S.haptics ? 'vibrasjon' : 'uten vibrasjon') },
     { key: 'about', title: 'Om Dagplan', icon: 'note', tint: T.indigo, sub: 'Versjon og oppdateringer' }
-  ];
+  ].filter(x => !IOS || x.key !== 'widgets');
   return (
     <Sheet visible={open} onClose={() => { setPage(null); nav.close(); }} title={page ? null : 'Innstillinger'} onSwipeH={page ? dx => { if (dx > 0) back(); } : undefined}
       header={page ? (
@@ -330,8 +331,10 @@ export function SettingsSheet() {
         <Sep />
         <Toggle icon="bell" tint={T.hav} label="Påminnelse ved pause" sub="«Fortsette?» hvis fokus står på pause i 15 min" value={S.pauseNudge !== false} onChange={v => set('pauseNudge', v)} />
         <Sep />
+        {IOS ? null : <>
         <Toggle icon="timer" tint={T.indigo} label="Vis fokus på låseskjermen" sub="Nedtelling på låseskjermen og i varsellinja, med Pause og Ferdig" value={S.lockNotice !== false} onChange={v => set('lockNotice', v)} />
         <Sep />
+        </>}
         <Toggle icon="focus" tint={T.indigo} label="Hopp til Fokus ved start" sub="Av: fokus starter der du er og teller ned i raden" value={S.focusOpen} onChange={v => set('focusOpen', v)} />
       </Group>
       ) : null}
@@ -362,6 +365,7 @@ export function SettingsSheet() {
             <Txt style={{ fontSize: 12, color: C.muted }}>Build {CURRENT.build || 'dev'}{CURRENT.date ? ' · ' + CURRENT.date : ''}{upd ? (upd.ok ? (upd.newer ? ' · build ' + upd.build + ' er klar' : ' · nyeste') : upd.reason === 'private' ? ' · kan ikke sjekke automatisk' : ' · ingen nett') : ''}</Txt>
           </View>
         </View>
+        {IOS ? null : <>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 10 }}>
           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: otaEnabled() ? C.good : C.amber }} />
           <Txt style={{ flex: 1, fontSize: 12.5, color: C.muted, lineHeight: 17 }}>{otaEnabled() ? 'Oppdateres automatisk i bakgrunnen. Ny APK trengs bare en sjelden gang.' : 'Oppdateres med ett trykk: appen laster ned og åpner installasjonen selv.'}</Txt>
@@ -378,6 +382,7 @@ export function SettingsSheet() {
         </View>
         <Sep />
         <Toggle icon="bell" tint={T.salvie} label="Sjekk automatisk" sub="Si fra når en ny versjon er klar" value={S.autoUpdate !== false} onChange={v => set('autoUpdate', v)} />
+        </>}
         {(CURRENT.notes || []).length ? <><Sep /><Row icon="spark" label="Hva er nytt i denne versjonen" last onPress={() => nav.open('whatsnew')} /></> : null}
       </Group>
       ) : null}

@@ -1,0 +1,90 @@
+name: Bygg iPhone
+
+# Lager en usignert .ipa som signeres med din egen Apple-ID når den legges inn (Sideloadly), og starter appen i en
+# iPhone-simulator så vi ser at den faktisk virker. Går ikke via App Store.
+on:
+  push:
+    branches: [ios]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Installer pakker
+        run: npm ci --legacy-peer-deps --no-audit --no-fund || npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Stemple versjon
+        env:
+          BUILD: ${{ vars.IOS_BUILD || '32' }}
+          SHA: ${{ github.sha }}
+          MSG: ${{ github.event.head_commit.message }}
+        run: node scripts/ci-stamp.js
+
+      - name: Lag iOS-prosjekt
+        run: |
+          xcodebuild -version
+          npx expo prebuild --platform ios --no-install
+          cd ios && pod install && ls
+        env:
+          CI: 1
+
+      - name: Bygg for iPhone (usignert)
+        run: |
+          set -o pipefail
+          cd ios
+          WS=$(ls -d *.xcworkspace); SCH=${WS%.xcworkspace}
+          xcodebuild -workspace "$WS" -scheme "$SCH" -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" ONLY_ACTIVE_ARCH=NO COMPILER_INDEX_STORE_ENABLE=NO build > ../ios-build.log 2>&1 || { grep -nE "error:|fatal" ../ios-build.log | head -40; tail -60 ../ios-build.log; exit 1; }
+          cd .. && rm -rf Payload && mkdir Payload && cp -R ios/build/Build/Products/Release-iphoneos/*.app Payload/
+          ls Payload/*.app | head -40; test -f Payload/*.app/main.jsbundle
+          zip -qry Dagplan.ipa Payload && ls -la Dagplan.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: Dagplan.ipa
+
+      - name: Prøv appen i simulatoren
+        run: |
+          cd ios
+          WS=$(ls -d *.xcworkspace); SCH=${WS%.xcworkspace}
+          xcodebuild -workspace "$WS" -scheme "$SCH" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath simbuild \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build > ../sim-build.log 2>&1 || { grep -nE "error:|fatal" ../sim-build.log | head -40; tail -40 ../sim-build.log; exit 1; }
+          cd .. && mkdir -p skudd && xcrun simctl list devices available | head -40
+          APP=$(ls -d ios/simbuild/Build/Products/Release-iphonesimulator/*.app)
+          run() {
+            ID=$(xcrun simctl list devices available | grep -E "$1" | head -1 | grep -oE "[0-9A-F-]{36}"); [ -n "$ID" ] || { echo "ingen $1"; return 0; }
+            xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
+            xcrun simctl install "$ID" "$APP"
+            xcrun simctl privacy "$ID" grant all no.ai2025.dagplan || true
+            xcrun simctl launch "$ID" no.ai2025.dagplan
+            for s in 6 12 25; do sleep $s; xcrun simctl io "$ID" screenshot "skudd/$2-$s.png"; done
+            xcrun simctl spawn "$ID" launchctl list | grep -i dagplan || { echo "APPEN KJØRER IKKE"; }
+            xcrun simctl spawn "$ID" log show --last 2m --predicate 'process CONTAINS "agplan"' --style compact 2>/dev/null | grep -iE "error|exception|fatal|javascript" | head -60 > "skudd/$2-logg.txt" || true
+            xcrun simctl shutdown "$ID"
+          }
+          run "iPhone 1[67]" iphone
+          run "iPad" ipad
+          cp ~/Library/Logs/DiagnosticReports/*agplan* skudd/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: skudd
+          path: |
+            skudd
+            *.log

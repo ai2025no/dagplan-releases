@@ -4,7 +4,7 @@
 //     ved neste start – uten ny APK. Krever at bygget er koblet til et Expo-prosjekt (EXPO_TOKEN i GitHub).
 //  2) Ny APK: trengs når selve appskallet endres (nye systemdeler). Appen laster ned filen selv og åpner
 //     Androids installasjonsdialog – Android krever fortsatt ett trykk på «Oppdater» utenfor Play Butikk.
-import { Linking } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import BUILD from '../build.json';
 
 let Updates = null, FS = null, IL = null;
@@ -36,6 +36,8 @@ const MANIFEST = 'https://raw.githubusercontent.com/' + REPO + '/main/version.js
  * 'ota' (kommer av seg selv) eller 'apk' (må installeres), eller { ok:false, reason }.
  */
 export async function checkUpdate(force) {
+  // På iPhone legges nye versjoner inn utenfra, appen kan ikke installere seg selv
+  if (Platform.OS === 'ios') { const v = { ok: true, newer: false, build: CURRENT.build || 0, notes: [] }; emit(v); return v; }
   if (!force && Date.now() - lastCheck < 3 * 3600 * 1000 && info) return info;
   lastCheck = Date.now();
   const keep = info && info.otaReady ? { otaReady: true } : {};

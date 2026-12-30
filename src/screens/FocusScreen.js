@@ -1,6 +1,6 @@
 import { GlassFill, glassAt } from '../components/Charts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, PanResponder, Pressable, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Image, PanResponder, Pressable, ScrollView, TextInput, View, useWindowDimensions, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BREAK, C, F, TAB_H, projHue } from '../theme';
 import CalmFocus from '../components/CalmFocus';
@@ -134,6 +134,7 @@ export default function FocusScreen() {
   const saveNote = () => { if (!note.trim()) return; A.addFromText(note.trim(), { inbox: true }); setNote(''); haptic('success'); };
   const openDnd = () => {
     haptic('select');
+    if (Platform.OS === 'ios') { say('Åpne Kontrollsenter og trykk på Fokus'); return; }
     try { require('expo-intent-launcher').startActivityAsync('android.settings.ZEN_MODE_SETTINGS').catch(() => say('Åpne «Ikke forstyrr» fra hurtiginnstillingene')); } catch (e) { say('Åpne «Ikke forstyrr» fra hurtiginnstillingene'); }
   };
   const goal = S.focusGoal || 240;

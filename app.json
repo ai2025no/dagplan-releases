@@ -119,6 +119,16 @@
           "microphonePermission": false
         }
       ]
-    ]
+    ],
+    "ios": {
+      "bundleIdentifier": "no.ai2025.dagplan",
+      "buildNumber": "1",
+      "supportsTablet": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleDevelopmentRegion": "nb",
+        "CFBundleAllowMixedLocalizations": true
+      }
+    }
   }
 }

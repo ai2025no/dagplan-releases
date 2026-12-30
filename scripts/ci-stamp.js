@@ -25,6 +25,7 @@ h.update(pk.join('\n'));
 const native = JSON.parse(JSON.stringify(app.expo));
 ['version', 'extra', 'updates', 'runtimeVersion', 'owner'].forEach(k => delete native[k]);
 if (native.android) delete native.android.versionCode;
+delete native.ios; // iPhone-bygget lages for seg
 h.update(JSON.stringify(native));
 if (fs.existsSync('plugins')) for (const f of fs.readdirSync('plugins').sort()) h.update(fs.readFileSync(path.join('plugins', f)));
 for (const f of ['icon.png', 'adaptive-icon.png', 'adaptive-bg.png', 'monochrome-icon.png', 'splash-icon.png', 'notification-icon.png', 'widget-preview.png', 'widget-focus-preview.png']) {
@@ -35,6 +36,7 @@ const runtime = 'r' + h.digest('hex').slice(0, 12);
 const pid = app.expo.extra && app.expo.extra.eas && app.expo.extra.eas.projectId;
 app.expo.version = '1.' + b + '.0';
 app.expo.android.versionCode = b;
+if (app.expo.ios) app.expo.ios.buildNumber = String(b);
 app.expo.runtimeVersion = runtime;
 app.expo.updates = pid
   ? { url: 'https://u.expo.dev/' + pid, requestHeaders: { 'expo-channel-name': 'production' }, checkAutomatically: 'ON_LOAD', fallbackToCacheTimeout: 0 }
