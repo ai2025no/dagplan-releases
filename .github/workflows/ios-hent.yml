@@ -1,0 +1,21 @@
+name: Hent iPhone-fil
+# Legger ferdig .ipa og skjermbilder fra et iPhone-bygg under Releases
+on:
+  push:
+    branches: [ios-hent]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  hent:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      R: ${{ github.repository }}
+    steps:
+      - run: |
+          gh run download 52643418088 -R $R -D ut
+          find ut -type f
+          (cd ut/skudd && zip -qr ../../skudd.zip .)
+          cp ut/ipa/Dagplan.ipa .
+          gh release create ios-32 Dagplan.ipa skudd.zip -R $R --target kilde --prerelease --latest=false --title "Dagplan for iPhone · build 32" --notes "Usignert .ipa. Legges inn med Sideloadly og egen Apple-ID."
